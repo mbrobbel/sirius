@@ -20,6 +20,7 @@
 #include "helper/type_conversions.hpp"
 #include "memory/device_transfer.hpp"
 #include "memory/sirius_memory_reservation_manager.hpp"
+#include "op/operator_runtime_stats.hpp"
 #include "op/scan/detail/read_retirement.hpp"
 #include "op/scan/parquet_scan_types.hpp"
 #include "op/scan/scan_output_operator_data.hpp"
@@ -56,6 +57,7 @@
 #include <scan_manager/sirius_scan_manager.hpp>
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -1197,12 +1199,22 @@ TEST_CASE("gpu_pipeline_task hands a scan receipt through operator OOM and retry
   REQUIRE(resume == 1);
   REQUIRE(first_calls == 1);
   REQUIRE(sink_calls == 0);
+  // The operator that failed recorded nothing; the one before it recorded its run.
+  auto const first_after_oom = ctx.first_op->runtime_stats().totals();
+  CHECK(first_after_oom.tasks == 1);
+  CHECK(ctx.second_op->runtime_stats().totals() == sirius::op::operator_runtime_totals{});
   task.reset();
   auto retry = make_task(std::move(retry_input), resume);
   retry->execute(stream);
   REQUIRE(first_calls == 1);
   REQUIRE(endpoint_calls == 2);
   REQUIRE(sink_calls == 1);
+  // The resumed task does not recount the operator before it, nor its input preparation.
+  CHECK(ctx.first_op->runtime_stats().totals() == first_after_oom);
+  auto const second = ctx.second_op->runtime_stats().totals();
+  CHECK(second.tasks == 1);
+  CHECK(second.output.rows == 8);
+  CHECK(second.input_prep == std::chrono::nanoseconds{0});
 }
 
 TEST_CASE("gpu_pipeline_task restores a deferral into the scan receipt's own payload",
@@ -1719,6 +1731,10 @@ TEST_CASE("gpu_pipeline_task resumed at the sink sentinel restores and publishes
 
   // Published once — not once per attempt.
   REQUIRE(sink_calls == 1);
+  // The sink-only retry records the attempt's peak but no operator execution.
+  auto const stats = ctx.stub_op->runtime_stats().totals();
+  CHECK(stats.tasks == 0);
+  CHECK(stats.max_task_peak_bytes > 0);
   // ...and with the VALUES back, not the rowid that rode: the resume path runs the
   // restoration rather than skipping straight to the sink.
   REQUIRE(sink_schema == std::vector<cudf::type_id>{cudf::type_id::INT32, cudf::type_id::INT32});

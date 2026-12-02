@@ -36,8 +36,34 @@ An operator's position in a pipeline is determined by `sirius_engine::initialize
 | `get_next_task_hint()` | Checks port readiness, returns `READY` or `WAITING_FOR_INPUT_DATA` |
 | `get_next_task_input_data()` | Pops one data batch from each input port |
 | `can_create_more_tasks()` / `has_processed_all_tasks()` | Signals task exhaustion |
+| `runtime_stats()` | Execution counters of this instance (`src/op/operator_runtime_stats.hpp`), shared by every task and GPU that runs it; see [Runtime statistics](#runtime-statistics) |
 
 See [Task Creator](task-creator.md) for per-operator overrides.
+
+### Runtime statistics
+
+`compute_task()` records one `operator_run_sample` per successful `execute()` into the operator's
+`runtime_stats()`, with relaxed atomics and no extra GPU synchronization or batch walk. Counters are
+never reset; operator instances are per execution. Read them only after execution has quiesced.
+
+- **Tasks and busy time**: `tasks` counts successful `execute()` calls. Busy time is summed over
+  tasks and GPUs, plus the longest single task. It runs from before deferred-input restoration to
+  after the per-operator task-stream synchronization, so it is GPU-complete only while that
+  synchronization exists. It excludes `sink()`, pipeline finalization and work on other streams,
+  such as scan-manager threads.
+- **Output rows, batches and bytes**: bytes are GPU representation sizes. A batch repeated in one
+  output (a broadcast's destinations) counts once. A batch without a recorded row count, such as a
+  packed host table, counts as 0 rows. Non-pipelineable outputs are not counted.
+- **Max task peak bytes**: each run samples the task's allocation high-water mark so far, which
+  includes input preparation and the task's earlier operators. The pipeline's sink also records
+  the task's peak after publication. The maximum over all operators is the largest sampled peak:
+  samples are taken after each successful operator run (even if a later operator then fails) and
+  after successful publication, so a peak reached by failed work after the last sample is missed.
+  It is a lower bound under concurrency.
+- **Input prep time**: `prepare_for_processing()` time, including its stream synchronization,
+  recorded on the first operator of a pipeline, separately from busy time. A retried or resumed task's preparation is not attributed.
+
+An `execute()` that fails (an OOM or launch-error reschedule) records nothing.
 
 ## Output ordering
 

@@ -18,6 +18,7 @@
 
 #include "config.hpp"
 #include "memory/size_arithmetic.hpp"
+#include "op/operator_runtime_stats.hpp"
 #include "parallel/task_executor.hpp"
 #include "pipeline/sirius_pipeline.hpp"
 #include "pipeline/sirius_pipeline_itask.hpp"
@@ -34,6 +35,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace sirius {
@@ -42,6 +44,41 @@ class operator_data;
 }
 
 namespace pipeline {
+
+/**
+ * @brief One walk over an operator payload's batches.
+ *
+ * Holds what the operator TRACE line prints, which counts every batch it is given, and optionally
+ * the summary runtime statistics record, which counts each distinct batch once: a broadcast repeats
+ * one batch per destination.
+ */
+class batch_census {
+ public:
+  enum class summary_mode : bool { skip, distinct_batches };
+
+  /// nullopt when @p data is not pipelineable.
+  [[nodiscard]] static std::optional<batch_census> of(op::operator_data const& data,
+                                                      summary_mode mode);
+
+  [[nodiscard]] std::size_t num_batches() const noexcept { return _num_batches; }
+  /// Rows of each non-null batch, each followed by two spaces; 0 when a representation records no
+  /// row count.
+  [[nodiscard]] std::string const& batch_rows() const noexcept { return _batch_rows; }
+  [[nodiscard]] std::size_t total_bytes() const noexcept { return _total_bytes; }
+  /// nullopt unless built with summary_mode::distinct_batches.
+  [[nodiscard]] std::optional<op::batch_summary> const& summary() const noexcept
+  {
+    return _summary;
+  }
+
+ private:
+  batch_census() = default;
+
+  std::size_t _num_batches = 0;
+  std::string _batch_rows;
+  std::size_t _total_bytes = 0;
+  std::optional<op::batch_summary> _summary;
+};
 
 /**
  * @brief Global state shared across all GPU pipeline tasks in an execution context.

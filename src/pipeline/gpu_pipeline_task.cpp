@@ -48,6 +48,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace sirius {
@@ -125,28 +126,16 @@ int current_gpu_id()
   return dev;
 }
 
-void log_operator_data(const op::sirius_physical_operator& op,
-                       const op::operator_data& data,
-                       const sirius_pipeline* pipeline,
-                       uint64_t task_id,
-                       const char* label,
-                       const std::string& extra_info = "")
+std::optional<op::batch_summary> log_operator_data(const op::sirius_physical_operator& op,
+                                                   const op::operator_data& data,
+                                                   const sirius_pipeline* pipeline,
+                                                   uint64_t task_id,
+                                                   const char* label,
+                                                   batch_census::summary_mode mode,
+                                                   const std::string& extra_info = "")
 {
-  std::string batch_rows = "";
-  size_t total_bytes     = 0;
-  size_t num_batches     = 0;
-
-  if (auto* p_data = dynamic_cast<const op::pipelineable_operator_data*>(&data)) {
-    const auto& batches = p_data->get_read_only_batches();
-    num_batches         = batches.size();
-    for (auto const& batch : batches) {
-      if (batch.get_data()) {
-        auto view = get_cudf_table_view(batch);
-        batch_rows += std::to_string(view.num_rows()) + "  ";
-        total_bytes = memory::saturating_add(total_bytes, batch.get_data()->get_size_in_bytes());
-      }
-    }
-  } else {
+  auto const census = batch_census::of(data, mode);
+  if (!census) {
     SIRIUS_LOG_TRACE(
       "[GPU:{}] Pipeline {}: operator {} (id={}) task={} {} non-pipelineable data. {}",
       current_gpu_id(),
@@ -156,7 +145,7 @@ void log_operator_data(const op::sirius_physical_operator& op,
       task_id,
       label,
       extra_info);
-    return;
+    return std::nullopt;
   }
 
   SIRIUS_LOG_TRACE(
@@ -168,11 +157,12 @@ void log_operator_data(const op::sirius_physical_operator& op,
     op.get_operator_id(),
     task_id,
     label,
-    num_batches,
-    batch_rows,
-    total_bytes,
-    static_cast<double>(total_bytes) / (1024.0 * 1024.0),
+    census->num_batches(),
+    census->batch_rows(),
+    census->total_bytes(),
+    static_cast<double>(census->total_bytes()) / (1024.0 * 1024.0),
     extra_info);
+  return census->summary();
 }
 
 /// Put a deferred bundle's values back, just before the operator that reads
@@ -262,7 +252,12 @@ void synchronize_after_exception(::cuda::stream_ref stream, const sirius_pipelin
   }
 }
 
-std::unique_ptr<op::operator_data> run_one_operator(
+struct operator_run_result {
+  std::unique_ptr<op::operator_data> output;
+  op::operator_run_sample sample;
+};
+
+operator_run_result run_one_operator(
   op::sirius_physical_operator& op,
   op::operator_data& operator_input_data,
   ::cuda::stream_ref stream,
@@ -273,12 +268,13 @@ std::unique_ptr<op::operator_data> run_one_operator(
   cucascade::memory::reservation_aware_resource_adaptor* allocator,
   cucascade::memory::memory_space const* host_staging_space)
 {
-  log_operator_data(op, operator_input_data, pipeline, task_id, "executing on");
+  log_operator_data(
+    op, operator_input_data, pipeline, task_id, "executing on", batch_census::summary_mode::skip);
 
   auto nvtx_label = std::format(
     "Pipeline {}: {} (id={})", pipeline->get_pipeline_id(), op.get_name(), op.get_operator_id());
   nvtx_scoped_range nvtx_range{nvtx_label.c_str()};
-  auto start = std::chrono::high_resolution_clock::now();
+  auto start = std::chrono::steady_clock::now();
   // Keep the restored columns alive across the exception handler: they are the buffers the
   // operator reads when this is the far end of a deferral.
   std::unique_ptr<op::operator_data> materialized;
@@ -347,7 +343,8 @@ std::unique_ptr<op::operator_data> run_one_operator(
   if (stream_status != cudaSuccess)
     throw std::runtime_error(std::string("CUDA stream completion failed: ") +
                              cudaGetErrorName(stream_status));
-  auto end      = std::chrono::high_resolution_clock::now();
+  // Busy time is GPU-complete only because of the synchronization above.
+  auto end      = std::chrono::steady_clock::now();
   auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
 
   auto peak_bytes        = allocator ? allocator->get_peak_allocated_bytes(stream) : 0;
@@ -357,13 +354,50 @@ std::unique_ptr<op::operator_data> run_one_operator(
     duration.count() / 1000.0,
     peak_bytes,
     static_cast<double>(peak_bytes) / (1024.0 * 1024.0));
-  log_operator_data(op, *operator_output_data, pipeline, task_id, "produced", extra_info);
+  auto output_summary = log_operator_data(op,
+                                          *operator_output_data,
+                                          pipeline,
+                                          task_id,
+                                          "produced",
+                                          batch_census::summary_mode::distinct_batches,
+                                          extra_info);
 
   validate_operator_output_types(operator_output_data.get(), op);
-  return operator_output_data;
+  return {std::move(operator_output_data),
+          {.busy            = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start),
+           .output          = output_summary,
+           .task_peak_bytes = peak_bytes}};
 }
 
 }  // namespace
+
+std::optional<batch_census> batch_census::of(op::operator_data const& data, summary_mode mode)
+{
+  auto const* payload = dynamic_cast<op::pipelineable_operator_data const*>(&data);
+  if (payload == nullptr) { return std::nullopt; }
+
+  batch_census census;
+  auto const batches  = payload->get_read_only_batches();
+  census._num_batches = batches.size();
+  if (mode == summary_mode::distinct_batches) { census._summary.emplace(); }
+  // Only a repeated batch is counted once, and a payload of fewer than two cannot repeat one.
+  std::unordered_set<cucascade::idata_representation const*> seen;
+  bool const deduplicate = census._summary && batches.size() > 1;
+  if (deduplicate) { seen.reserve(batches.size()); }
+  for (auto const& batch : batches) {
+    auto const* representation = batch.get_data();
+    if (representation == nullptr) { continue; }
+    auto const rows  = representation_num_rows(representation);
+    auto const bytes = representation->get_size_in_bytes();
+    census._batch_rows += std::to_string(rows.value_or(0)) + "  ";
+    census._total_bytes = memory::saturating_add(census._total_bytes, bytes);
+    if (!census._summary || (deduplicate && !seen.insert(representation).second)) { continue; }
+    census._summary->rows += rows.value_or(0);
+    census._summary->batches += 1;
+    census._summary->bytes = memory::saturating_add(census._summary->bytes, bytes);
+  }
+  return census;
+}
 
 std::size_t gpu_pipeline_task_local_state::get_estimated_bytes_to_materialize_input(
   const cucascade::memory::memory_space* target_space) const
@@ -553,7 +587,7 @@ std::unique_ptr<op::operator_data> gpu_pipeline_task::compute_task(::cuda::strea
         if (auto completion = get_completion_handler())
           scan_input->execution.stop = completion->execution_stop_token();
       }
-      operator_input_output_data = run_one_operator(
+      auto run = run_one_operator(
         op,
         *operator_input_output_data,
         stream,
@@ -563,6 +597,8 @@ std::unique_ptr<op::operator_data> gpu_pipeline_task::compute_task(::cuda::strea
         operators.size(),
         _allocator,
         _global_state->cast<gpu_pipeline_task_global_state>().get_host_staging_space());
+      op.runtime_stats().record(run.sample);
+      operator_input_output_data = std::move(run.output);
     } catch (const rmm::out_of_memory& oom) {
       auto peak_bytes = _allocator ? _allocator->get_peak_allocated_bytes(stream) : 0;
       // Subtract the peak allocated bytes to the input data to get the peak allocated bytes for the
@@ -734,7 +770,7 @@ void gpu_pipeline_task::execute(::cuda::stream_ref stream)
     std::format("Pipeline {} Task {} [{}]", pipeline->get_pipeline_id(), get_task_id(), op_chain);
   nvtx_scoped_range nvtx_range{nvtx_label.c_str()};
 
-  auto const prepare_start = std::chrono::high_resolution_clock::now();
+  auto const prepare_start = std::chrono::steady_clock::now();
   auto reservation         = local_state.release_reservation();
   if (!reservation) { throw std::runtime_error("GPU pipeline task requires a memory reservation"); }
   auto reservation_bytes = reservation->size();
@@ -775,6 +811,7 @@ void gpu_pipeline_task::execute(::cuda::stream_ref stream)
            .target = quent::memory_space::MemorySpaceId{_reservation_memory_resource_id},
            .data   = {.bytes = _reservation_bytes},
      }});
+  auto const input_prep_start = std::chrono::steady_clock::now();
   try {
     local_state._input_data->prepare_for_processing(requested_memory_space, stream);
     // synchronizing here to ensure the timing collected by Quent and logging for preparing the task
@@ -828,7 +865,7 @@ void gpu_pipeline_task::execute(::cuda::stream_ref stream)
     throw;
   }
 
-  auto const prepare_end = std::chrono::high_resolution_clock::now();
+  auto const prepare_end = std::chrono::steady_clock::now();
   auto const prepare_duration =
     std::chrono::duration_cast<std::chrono::microseconds>(prepare_end - prepare_start);
   if (first_op != nullptr) {
@@ -837,6 +874,12 @@ void gpu_pipeline_task::execute(::cuda::stream_ref stream)
                      first_op->get_name(),
                      first_op->get_operator_id(),
                      prepare_duration.count() / 1000.0);
+    // Only a first attempt that starts the pipeline is attributed; a retry's or a resumed task's
+    // preparation is not.
+    if (local_state._start_operator_index == 0 && local_state.retry_count == 0) {
+      first_op->runtime_stats().record_input_prep(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(prepare_end - input_prep_start));
+    }
   }
 
   // 2. Set reservation_aware_memory_resource_ref as the default cudf allocator
@@ -901,6 +944,9 @@ void gpu_pipeline_task::execute(::cuda::stream_ref stream)
     // reservation sized from this history would systematically undercount a sink port's true peak.
     if (output_data) {
       auto peak_bytes = _allocator ? _allocator->get_peak_allocated_bytes(stream) : 0;
+      // The whole attempt's high-water mark: each attempt attaches a fresh reservation, whose
+      // arena holds the peak.
+      if (auto sink = pipeline->get_sink()) { sink->runtime_stats().record_task_peak(peak_bytes); }
       // Subtract the peak allocated bytes to the input data to get the peak allocated bytes for the
       // operators. Clamp at zero to avoid size_t underflow when estimates exceed the observed peak.
       if (peak_bytes > local_state.get_reservation_size_info()->bytes_to_materialize_input) {

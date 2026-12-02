@@ -22,6 +22,7 @@
 #include "helper/types.hpp"
 #include "late_mat/defer_directive.hpp"
 #include "memory/size_arithmetic.hpp"
+#include "op/operator_runtime_stats.hpp"
 #include "op/partition_placement.hpp"
 #include "op/sirius_physical_operator_type.hpp"
 #include "sirius/exception.hpp"
@@ -684,6 +685,13 @@ class sirius_physical_operator {
   //! Whether this operator has been numbered yet.
   [[nodiscard]] bool has_operator_id() const noexcept { return operator_id != invalid_operator_id; }
 
+  //! Execution counters of this instance, shared by every task and GPU that runs it.
+  [[nodiscard]] operator_runtime_stats& runtime_stats() noexcept { return _runtime_stats; }
+  [[nodiscard]] operator_runtime_stats const& runtime_stats() const noexcept
+  {
+    return _runtime_stats;
+  }
+
   //! Bundle this operator's telemetry attribution (context + producing pipeline)
   //! for passing to the data_batch factories. Returns {nullptr, nil-UUID} if this
   //! operator has no pipeline set.
@@ -1012,6 +1020,9 @@ class sirius_physical_operator {
 
   //! See add_finalize_listener().
   std::vector<std::function<void()>> _finalize_listeners;
+
+  //! See runtime_stats().
+  operator_runtime_stats _runtime_stats;
 
   //! Restricted to the plan generator so parent pointers stay immutable post-plan-gen.
   void set_parent_op(sirius_physical_operator* parent_op) noexcept { _parent_op = parent_op; }
