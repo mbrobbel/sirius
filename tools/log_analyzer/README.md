@@ -69,8 +69,8 @@ they carry no `operator_id` and cannot be attributed to a single operator.
 
 Per-operator input/output/timing sums live in `_operator_aggregates.csv` (see
 below). The per-task **input** sums are intentionally *not* in this table:
-summing `input_num_rows` across a pipeline double-counts data that flows from
-one operator into the next, which produced misleading numbers.
+summing the `num_rows` of `task_inputs.csv` across a pipeline double-counts
+data that flows from one operator into the next.
 
 | Column | Source | Notes |
 |---|---|---|
@@ -80,7 +80,7 @@ one operator into the next, which produced misleading numbers.
 | `pipeline_begin` | `min(timestamp)` from `task_inputs.csv` | earliest task input |
 | `pipeline_end` | `max(timestamp)` from `task_outputs.csv` | latest task output |
 | `num_tasks` | distinct `task_id` count from `task_outputs.csv` | falls back to row count for pre-multi-GPU logs (no `task=` field) |
-| `operator_types` | comma-joined distinct op types from `task_outputs.csv` | first-seen order; sourced from outputs so scan pipelines (`GPU_PARQUET_SCAN`, `DUCKDB_SCAN`) — which emit no task_inputs — are still populated |
+| `operator_types` | comma-joined distinct op types from `task_outputs.csv` | first-seen order; sourced from outputs so scan pipelines (`TABLE_SCAN`; older logs: `GPU_PARQUET_SCAN`, `DUCKDB_SCAN`) — which emit no task_inputs — are still populated |
 | `sum_output_num_rows` | sum from `task_outputs.csv` |  |
 | `sum_output_size_bytes` | sum from `task_outputs.csv` |  |
 | `sum_output_peak_allocated_bytes` | sum from `task_outputs.csv` |  |
@@ -99,7 +99,7 @@ one operator into the next, which produced misleading numbers.
 > **Snapshot columns**: `memory_available`, `total_reserved`, `max_pool` from
 > `memory_reservations.csv` are GPU-pool snapshots at reservation time, not
 > per-task work. Summing them across tasks produces a misleading number; we
-> use min/max instead. `history_reservation_bytes` (from `memory_history.csv`)
+> use min/max instead. `reservation_bytes` (from `memory_history.csv`)
 > is a separate per-record figure and IS summed.
 
 ### `_operator_aggregates.csv`
@@ -233,15 +233,18 @@ These literal substrings are checked verbatim. Centralize all edits in
 
 | Anchor | Constant | Used by |
 |---|---|---|
-| `[info] [:] [query_pool] QueryBegin allocated=` | `QUERY_BEGIN_ANCHOR` | `segmenter.py` |
-| `[info] [:] [query_pool] QueryEnd allocated=` | `QUERY_END_ANCHOR` | `segmenter.py` |
-| `[info] [:] QueryBegin: ` | `QUERY_SQL_ANCHOR` | `segmenter.py` |
+| `[window] ` | `WINDOW_ANCHOR` (`is_window_line()`) | `segmenter.py` |
+| `[host_pool]`, `QueryBegin` and `allocated=` | `is_query_begin_line()` | `segmenter.py`, `parse_logs.py` |
+| `[host_pool]`, `QueryEnd` and `allocated=` | `is_query_end_line()` | `segmenter.py`, `parse_logs.py` |
+| `[gpu_pool]` | `GPU_POOL_ANCHOR` | `parse_logs.py` |
+| `QueryBegin: ` and `SQL: ` | `QUERY_SQL_ANCHOR` (`is_query_sql_line()`) | `segmenter.py` |
 | `=== Pipeline Overview ===` | `PIPELINE_OVERVIEW_HEADER` | `plan_parser.py` |
 | `=== Query Plan DAG ===` | `PIPELINE_OVERVIEW_END_MARKERS` | `plan_parser.py` (end of block) |
 | `Acquiring memory reservation for pipeline` | `MEM_RESERVATION_ANCHOR` | `metrics/memory_reservation.py` |
-| `executing on` | `TASK_INPUT_ANCHOR` | `metrics/task_input.py` |
-| `produced` | `TASK_OUTPUT_ANCHOR` | `metrics/task_output.py` |
+| `batches, num rows:` | `TASK_INPUT_ANCHOR` | `metrics/task_input.py` |
+| `peak allocated:` | `TASK_OUTPUT_ANCHOR` | `metrics/task_output.py` |
 | `memory history record` | `MEM_HISTORY_ANCHOR` | `metrics/memory_history.py` |
+| `[downgrade] [` | `DOWNGRADE_SUMMARY_ANCHOR` | `metrics/downgrade.py` |
 
 ## Module layout
 

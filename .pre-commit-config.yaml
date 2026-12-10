@@ -100,3 +100,10 @@ repos:
         language: system
         files: ^(test/cpp/.*\.cpp|CMakeLists\.txt|cmake/sirius-.*\.cmake|test/cpp/orphan_test_allowlist\.txt)$
         pass_filenames: false
+      - id: check-doc-refs
+        name: check doc references to files and identifiers
+        entry: python3 scripts/check_doc_refs.py
+        language: system
+        # Any change can break a doc reference, and a full run is under a second.
+        always_run: true
+        pass_filenames: false

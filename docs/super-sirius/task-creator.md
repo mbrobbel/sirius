@@ -282,14 +282,6 @@ A task with no preference at all is confined the same way, but only when the que
 
 The pin is reapplied on the OOM-reschedule path (`gpu_pipeline_executor`): when a task is rebuilt with a fresh local state, its per-task `preferred_device_id` is carried forward so a rescheduled probe doesn't lose its pin and scatter.
 
-## `can_create_more_tasks()` and `has_processed_all_tasks()`
-
-These methods signal task exhaustion:
-- `can_create_more_tasks()` — returns false when no more tasks can be created (e.g., scan exhausted, all partitions processed)
-- `has_processed_all_tasks()` — returns false when tasks are still in flight
-
-Both throw `not implemented` in the base class and must be overridden by operators that need them.
-
 ## Query retirement
 
 **File:** `src/creator/task_creator.cpp`

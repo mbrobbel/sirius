@@ -27,7 +27,7 @@ For a completed physical tree, each registered scan receives `supported`, `unsup
 
 The planner first records all registered scans in the completed tree, then decides whether to lower them. A refusal starts no dependent GPU work. An Iceberg or native refusal found while building the tree is retained so its original message wins if later planning also fails.
 
-The certification budget measures only added in-memory `certify` work. Its 50 ms and 8 MiB thresholds count exceedances in production; only a latched test option can turn an exceedance into a refusal. The scan record reports `added`, `inherited_capture`, `borrowed` file count, and Iceberg `delete_preparation` separately. Provider-retained bytes are unknown at this pin.
+The certification budget measures only added in-memory `certify` work. Its 50 ms and 8 MiB thresholds count exceedances in production; only a latched test option can turn an exceedance into a refusal. The scan's `certification_cost` reports added work (`added_time_us`, `added_bytes`), `inherited_capture_bytes`, `borrowed_files`, and Iceberg `delete_preparation_time_us` separately. Provider-retained bytes are unknown at this pin.
 
 A source rejected before its scan node exists still gets a classified lookup verdict. The reason distinguishes an unknown function, bind data or catalog mismatch, missing trusted reference, and callback mismatch. The existing planning error is returned unchanged.
 

@@ -147,8 +147,7 @@ C++ runtime diagnostics are available without enabling telemetry:
   memory-wait counts, admission/retirement/first-memory-wait timestamps and first-error text. It
   also retains the last 128 retired records, with completion timestamps and no resource owners.
 - `completed_count()` is the cumulative retired-owner count, independent of bounded history.
-- Window logs include instance, connection, window and query identity. Batch telemetry retires
-  placements and port mappings by query ID; `records_for_query()` exposes their current counts.
+- Window logs include instance, connection, window and query identity.
 
 Timestamps use `steady_clock` for interval measurement. These are diagnostic snapshots, not
 permission to publish work or release resources.

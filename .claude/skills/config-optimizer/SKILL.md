@@ -65,7 +65,7 @@ pixi run python patch_config.py sirius.yaml \
 ```
 
 Arguments:
-- `config_file_path` — Path to the Sirius configuration file
+- `config` — Path to the Sirius YAML configuration file
 - `--opt` — Key-value pair for the config parameter
 
 ## Examples

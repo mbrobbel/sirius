@@ -2268,7 +2268,7 @@ def parse_args():
         default="parquet",
         help=(
             "Input data source/format: 'parquet' (a directory of TPC-H parquet "
-            "files scanned via read_parquet -> GPU_PARQUET_SCAN) or 'duckdb' (a "
+            "files scanned via read_parquet -> TABLE_SCAN) or 'duckdb' (a "
             "single .duckdb file whose native TPC-H tables are scanned via the "
             "GPU-native seq_scan). Pinning works for both. 'iceberg' reads the TPC-H "
             "tables of an attached Iceberg REST catalog: --input is its catalog.schema "

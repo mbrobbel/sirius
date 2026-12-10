@@ -203,8 +203,8 @@ Sirius ordinary dynamic-filter replication and late materialization share `memor
 
 **Concurrency invariants for cross-GPU transfers:**
 
-- **Same-stream invariant** (Phase 22 Cluster B): Both the DtoH and HtoD copies in the host-staging path must execute on the **same** `target_stream`. Using different streams was the cause of a race that intermittently corrupted output at SF100 Q11 — closed by collapsing producer + DtoH leg + HtoD leg onto a single stream in `alloc_and_peer_copy_async`.
-- **Device-context propagation** (Phase 23 Plan 23-06): The HtoD `cudaMemcpyAsync` in `alloc_and_peer_copy_async` is wrapped in an `rmm::cuda_set_device_raii dst_guard{rmm::cuda_device_id{dst_device}}` so the destination device's CUDA context is active during the copy. The outer `convert_gpu_to_gpu`'s `target_guard` does not propagate through `reconstruct_column_p2p` → `alloc_and_peer_copy_async`; the inner guard fixes a `cudaErrorInvalidValue` on broken-peer-DMA hardware.
+- **Same-stream invariant**: on the host-staging path, the producer and the DtoH and HtoD legs of `peer_copy_into_async` all run on `target_stream`, so they stay ordered without events. Legs on different streams race and corrupt output.
+- **Device-context propagation**: without working peer DMA, each staging leg in `peer_copy_into_async` runs with its own device current: the DtoH `cudaMemcpyAsync` under an `rmm::cuda_set_device_raii src_guard` for the source device, and the HtoD one under `dst_guard` for the destination device. The `target_guard` that `convert_gpu_to_gpu` holds around its `reconstruct_column_p2p_async` calls sets only the destination device, and without the source device current the DtoH leg fails with `cudaErrorInvalidValue` on broken-peer-DMA hardware.
 - **Probe device-context restore**: private-pool verification and `grant_pool_peer_access` restore the calling device, preserving the caller's RAII guard.
 
 ## Multi-GPU-Safe Parquet I/O
@@ -242,8 +242,8 @@ After a downgrade frees enough space, the rescheduled task retries. The reservat
 
 | Invariant | Where enforced | Why |
 |-----------|---------------|-----|
-| Same-stream for DtoH+HtoD in `alloc_and_peer_copy_async` | `cucascade/src/cudf/representation_converter_builtins.cpp` | Prevents Phase 22 Cluster B race seen at SF100 Q11 |
-| `dst_guard` around HtoD memcpy in `alloc_and_peer_copy_async` | Same file (Phase 23 fix) | Outer `target_guard` doesn't propagate through `reconstruct_column_p2p`; broken-peer-DMA hardware needs the inner guard |
+| Same-stream for DtoH+HtoD in `peer_copy_into_async` | `cucascade/src/cudf/representation_converter_builtins.cpp` | DtoH and HtoD legs on different streams race |
+| `src_guard` / `dst_guard` around the DtoH / HtoD memcpys in `peer_copy_into_async` | Same file | Outer `target_guard` sets only the destination device; broken-peer-DMA hardware needs the source device current for the DtoH leg |
 | Private-pool verification and `grant_pool_peer_access` restore the calling device | `cucascade/src/memory/common.cpp` | Preserve the caller's RAII device scope |
 | `cudaDeviceSynchronize` per GPU before `cudaMemPoolDestroy` | `src/memory/sirius_memory_reservation_manager.cpp` (post-Phase-24 fix) | Pending `cudaFreeAsync` against a soon-destroyed pool corrupts the driver's per-device pool list |
 | A device read carries the caller's device id; the reactor sets that device for the H2D copy | `cucascade/include/cucascade/io/templated_ioctx.hpp`, `cucascade/src/io/uring/uring_reactor.cpp` | The ioctx is shared across GPUs. Copying without setting the device lands the bytes on whichever GPU the reactor thread happens to have current |
@@ -284,7 +284,7 @@ After a downgrade frees enough space, the rescheduled task retries. The reservat
 | `src/pipeline/gpu_pipeline_task.hpp` | `preferred_device_id` two-level lookup |
 | `src/pipeline/gpu_pipeline_executor.cpp` + `task_scheduler.cpp` | Ready-device matching, reservation-device execution, OOM-reschedule pin carry-forward |
 | `src/downgrade/downgrade_executor.cpp` | Per-tier downgrade workers, K.6-gated `cudaSetDevice` |
-| `cucascade/src/cudf/representation_converter_builtins.cpp` | `convert_gpu_to_gpu` / `alloc_and_peer_copy_async` with peer-DMA probe + dst_guard |
+| `cucascade/src/cudf/representation_converter_builtins.cpp` | `convert_gpu_to_gpu` / `peer_copy_into_async` with peer-DMA probe + per-leg device guards |
 | `cucascade/src/memory/common.cpp` | private-pool verification and typed `grant_pool_peer_access` |
 
 ## Related Documentation

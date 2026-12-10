@@ -220,7 +220,7 @@ pixi run bash generate_tpch_data.sh 100 /data/tpch_sf100 16
 
 `--cluster` (duckdb format only) physically sorts tables at load so each row group's
 per-column min/max becomes selective. This is what makes Sirius's native-scan row-group
-pruning (`mark_row_groups_pruned_by_filter_stats`) actually skip work on date-filtered
+pruning (`prepare_duckdb_native_walk`) actually skip work on date-filtered
 queries — on an unsorted dbgen dataset every row group spans the full date range and
 nothing prunes. It writes a fresh, compact `tpch_sf<SF>_sorted.duckdb` (dbgen → staging →
 sorted copy, so there is no dead-block bloat).
@@ -290,27 +290,6 @@ equivalent — which is sound precisely because the base data is byte-identical 
 ```bash
 # From project root - generates parquet files with DuckDB's default row groups (122K rows)
 ./sirius-duckdb/build/release/duckdb -c "INSTALL tpch; LOAD tpch; CALL dbgen(sf=100); EXPORT DATABASE 'test_datasets/tpch_parquet_sf100' (FORMAT PARQUET);"
-```
-
-### Rewriting parquet with GPU-optimized settings
-
-The `rewrite_parquet.py` script reads existing parquet files and rewrites them with larger row groups, snappy compression, V2 page headers, dictionary encoding, and configurable max file size (large tables are split into numbered files). Uses cudf (GPU) if available, otherwise falls back to pyarrow (CPU-only, via the root `pixi install`).
-
-```bash
-cd test/performance
-
-# Rewrite with 10M-row row groups (recommended for GPU workloads)
-pixi run python rewrite_parquet.py ../../test_datasets/tpch_parquet_sf100 ../../test_datasets/tpch_parquet_sf100_optimized 10000000
-
-# Rewrite with 2M-row row groups, 20 GB max file size
-pixi run python rewrite_parquet.py ../../test_datasets/tpch_parquet_sf100 ../../test_datasets/tpch_parquet_sf100_rg2m 2000000 20
-```
-
-### From tpchgen-rs Python wrapper (alternative, supports partitioned output)
-
-```bash
-cd test/performance
-pixi run python generate_test_data_tpchgen-rs.py <SF> <partitions> <format>
 ```
 
 ## Running Benchmarks
@@ -483,12 +462,12 @@ runner registers views over those keys.
 
 Key flags:
 - `--scale-factor SF` — dataset scale used to render Q11's `0.0001 / SF` threshold. Pass it explicitly; omission defaults to SF1 with a warning for rollout compatibility.
-- `--data-source parquet|duckdb|iceberg` — input source/format (default `parquet`). `parquet`: `--input` is a directory of TPC-H parquet files (scanned via `read_parquet` → `GPU_PARQUET_SCAN`). `duckdb`: `--input` is a single `.duckdb` file whose native tables are scanned via the GPU-native `seq_scan` → `GPU_DUCKDB_NATIVE_SCAN`. Works in all modes (incl. `nsys-profile`), and `--pin` works for both. (This is the harness's own 2-value flag — see the disambiguation note below, distinct from the legacy shell `--data-source`.) `iceberg`: `--input` is the `catalog.schema` of an Iceberg REST catalog and `--catalog-setup FILE` names a SQL file that attaches it (`CREATE SECRET ...; ATTACH ...`); the file holds credentials, so keep it outside the repository. It runs before Sirius is loaded, which keeps its statements out of `sirius.log`, so it cannot create `SIRIUS_S3` secrets. Needs the httpfs, avro and iceberg extensions installed. Serial runs without `--pin` or `--precmd` only.
+- `--data-source parquet|duckdb|iceberg` — input source/format (default `parquet`). `parquet`: `--input` is a directory of TPC-H parquet files (scanned via `read_parquet` → `TABLE_SCAN`). `duckdb`: `--input` is a single `.duckdb` file whose native tables are scanned via the GPU-native `seq_scan` → `TABLE_SCAN`. Works in all modes (incl. `nsys-profile`), and `--pin` works for both. (This is the harness's own flag — see the disambiguation note below, distinct from the legacy shell `--data-source`.) `iceberg`: `--input` is the `catalog.schema` of an Iceberg REST catalog and `--catalog-setup FILE` names a SQL file that attaches it (`CREATE SECRET ...; ATTACH ...`); the file holds credentials, so keep it outside the repository. It runs before Sirius is loaded, which keeps its statements out of `sirius.log`, so it cannot create `SIRIUS_S3` secrets. Needs the httpfs, avro and iceberg extensions installed. Serial runs without `--pin` or `--precmd` only.
 - `--engine gpu|cpu|both` — which engine to benchmark.
 - `--iterations N` — per-query iteration count.
 - `--profile cold|lukewarm|hot` (optional) — cache state to measure; see "Profiles" above. When given it overrides `cache.mode` / `cache.eviction` in `--config`; when omitted the config is left alone.
 - `--queries 1,3,6-10` — subset selection.
-- `--pin gpu|host|none` — Sirius cache pre-load tier. Both `gpu` and `host` are supported; `host` converts the pinned table into NUMA-local pinned host memory. Any other tier throws `NotImplementedException` at bind time (`src/sirius_extension.cpp:811-813`).
+- `--pin gpu|host|parquet|none` — Sirius cache pre-load tier. `host` converts the pinned table into NUMA-local pinned host memory; `parquet` pins the undecoded column-chunk bytes into the pinned file cache, so it needs `cache.mode='cucs'` and `--data-source parquet`. `pin_table` throws `NotImplementedException` at bind time for any other tier (`SiriusRegistration::PinTableBind` in `src/sirius_extension.cpp`).
 - `--compression-plan-dir <dir>` — per-table Simpatico plan files for the pins (requires `--pin gpu|host`). The runner sets no compression state of its own: pins compress under the engine's `pin_table_compression` setting (on by default; turn it off in the `--config` YAML or with `SIRIUS_PRE_SQL`), and without this flag their plans are selected automatically. Confirm engagement by grepping the run's logs for `chunk(s) compressed`.
 - `--validation` — compare GPU vs CPU after timing. Row output compares `result.txt` exactly first, then allows `abs_tol=1e-10` on float columns. Parquet output requires matching schemas and exact row multisets; see [Parquet output](../../docs/super-sirius/parquet-output.md). Requires `--engine both`.
 - `--precmd none|nsys|gdb` — normal in-process execution, per-query Nsight Systems capture, or per-query batch-mode GDB with an automatic all-thread crash backtrace. External runners require `--engine gpu` and are incompatible with `--profile`, `--validation`, and `--duckdb-profiling`.
@@ -508,11 +487,11 @@ Key flags:
 
 | Value | Runner | Input | Sirius scan path |
 |-------|--------|-------|------------------|
-| `parquet` (default) | `run_tpch_parquet.sh` | `test_datasets/tpch_parquet_sf<SF>/` or `--parquet-dir` | `read_parquet` → `GPU_PARQUET_SCAN` |
-| `duckdb` | `run_tpch_duckdb.sh` | `performance_test.duckdb` or `--duckdb-file` | `seq_scan` → `GPU_DUCKDB_NATIVE_SCAN` (the engine default) |
+| `parquet` (default) | `run_tpch_parquet.sh` | `test_datasets/tpch_parquet_sf<SF>/` or `--parquet-dir` | `read_parquet` → `TABLE_SCAN` |
+| `duckdb` | `run_tpch_duckdb.sh` | `performance_test.duckdb` or `--duckdb-file` | `seq_scan` → `TABLE_SCAN` with the DuckDB-native reader (the engine default) |
 | `duckdb-native` | `run_tpch_duckdb.sh` | same `.duckdb` file as `duckdb` | alias of `duckdb` — kept for compatibility |
 
-The **GPU-native DuckDB scan is the only `seq_scan` path** in the engine, so the `duckdb` data source routes `seq_scan` to `GPU_DUCKDB_NATIVE_SCAN` via `build_duckdb_native_table_info` (`src/planner/sirius_physical_plan_generator.cpp`). `duckdb-native` and the `--gpu-native-scan` flag are redundant no-op aliases. The `duckdb` engine remains the unchanged DuckDB CPU baseline (it runs with `SIRIUS_DISABLE=1`), so `validation.csv` validates GPU-native-scan output against DuckDB CPU.
+The **GPU-native DuckDB scan is the only `seq_scan` path** in the engine, so the `duckdb` data source routes `seq_scan` to the GPU `TABLE_SCAN`'s DuckDB-native reader via `build_duckdb_native_table_info` (`src/planner/sirius_physical_plan_generator.cpp`). `duckdb-native` and the `--gpu-native-scan` flag are redundant no-op aliases. The `duckdb` engine remains the unchanged DuckDB CPU baseline (it runs with `SIRIUS_DISABLE=1`), so `validation.csv` validates GPU-native-scan output against DuckDB CPU.
 
 ```bash
 # Generate the native .duckdb tables
@@ -556,7 +535,7 @@ Output layout (under `--output` root, default `test/performance/output/`):
 
 To verify a query actually hit the cache, grep `runs/.../sirius/q<N>/sirius.log` for `using cached_split_provider`; the matching-fallback log line is `not all the columns are pinned for this query`.
 
-Tier override: the helper defaults to `tier='gpu'`. Both `gpu` and `host` are supported in `src/sirius_extension.cpp`; set `SIRIUS_PIN_TIER=host` to pin into NUMA-local pinned host memory instead. Any other tier throws `NotImplementedException` at bind time (`src/sirius_extension.cpp:811-813`).
+Tier override: the helper defaults to `tier='gpu'`. Set `SIRIUS_PIN_TIER=host` to pin into NUMA-local pinned host memory instead, or `SIRIUS_PIN_TIER=parquet` to pin the undecoded parquet bytes. Any other tier throws `NotImplementedException` at bind time (`SiriusRegistration::PinTableBind` in `src/sirius_extension.cpp`).
 
 ### Unified query runner
 
@@ -996,13 +975,10 @@ Output: `reports/<label>_<YYYYMMDD_HHMMSS>/` containing `report.md`, `summary.js
 | `nsys_compare.sh` | Compare two nsys reports and flag regressions |
 | `nsys_hotspots.sh` | Map GPU hotspots to source functions, detect bottlenecks |
 | `nsys_report.sh` | Orchestrate profiling + analysis into a self-contained report |
-| `rewrite_parquet.py` | Rewrite parquet with GPU-optimized row groups (cudf or pyarrow fallback) |
 | `performance_test.py` | Python-based benchmark with result verification |
 | `queries.py` | TPC-H query definitions (base SQL) |
 | `tpch_pin_columns.py` | Per-query and union column → table mapping for `--pinning-mode per-query` / `pinned-hot` (union helpers also used by the round-robin orderings, i.e. `--profile cold|lukewarm`); emits `CALL pin_table(...)` / `CALL unpin_table(...)` SQL |
 | `generate_test_data.py` | Generate test data via dbgen |
-| `generate_test_data_tpchgen-rs.py` | Generate test data via tpchgen-rs Python wrapper + query files |
-| `pixi.toml` | Python environment with cudf, pyarrow, rust for tooling |
 
 ## Sirius Configuration
 
@@ -1017,9 +993,6 @@ The Sirius config file (`test/cpp/integration/integration.yaml`) controls:
 
 - DuckDB's default export creates 122,880-row row groups (its internal vector size)
 - For GPU workloads, 2M-10M row groups perform significantly better
-- The `rewrite_parquet.py` script preserves the original schema (date32, decimal128) to avoid type mismatch issues with Sirius
-- cudf internally promotes date32 to timestamp; the rewriter casts back before writing
-- Large tables are split into multiple numbered files when exceeding the max file size limit
 
 ## Exporting benchmark results to Parquet
 

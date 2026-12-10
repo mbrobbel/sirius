@@ -2,8 +2,6 @@
 
 This document explains how Sirius executes queries on the GPU through its pipeline execution framework. It covers physical operators, pipeline construction, task creation, and the GPU executor.
 
-> **Note:** This document evolved from `docs/onboarding-docs/pipeline-execution.md` and expands on the original with full coverage of the pipeline executor, GPU executor, task scheduling, OOM handling, and error recovery.
-
 ## Overview
 
 Sirius translates a DuckDB physical plan into a graph of **pipelines**. Each pipeline is an ordered list of operators:
@@ -219,7 +217,7 @@ task leaves that worker capacity available for another query.
 
 > **The pre-Phase-14 "default GPU is `_gpu_executors.begin()->first`" behavior is gone.** Any operator that hardcodes single-GPU assumptions, defaults to GPU 0, or uses `batches[0]->get_memory_space()` without going through the lock protocol upstream is now WRONG under multi-GPU distribution. Phase 15 (cross-GPU operator-colocation audit) verified all 11 known sites; new operators MUST follow the same pattern.
 
-If you are reading older operator code that says "all batches are expected to share the same space in practice" or similar unverified-assumption phrasing, that comment predates the contract and should be replaced with the verified `INVARIANT` comment shown below — the original phrasing is exactly the wording the Phase 15 audit removed from `top_n.cpp` (see [empirical evidence](#empirical-evidence) below).
+If you are reading older operator code that says "all batches are expected to share the same space in practice" or similar unverified-assumption phrasing, that comment predates the contract and should be replaced with the verified `INVARIANT` comment shown below — the original phrasing is exactly the wording the Phase 15 audit removed from `src/op/sirius_physical_top_n.cpp` (see [empirical evidence](#empirical-evidence) below).
 
 ### Empirical evidence
 

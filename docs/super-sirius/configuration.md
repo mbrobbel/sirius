@@ -361,10 +361,12 @@ Each memory tier uses a trigger/stop threshold pair to control data eviction:
        normal           hysteresis         evicting           denied
 ```
 
-- Below `downgrade_stop`: normal operation, no eviction
+The diagram labels abbreviate the keys below.
+
+- Below `downgrade_stop_fraction`: normal operation, no eviction
 - Between `stop` and `trigger`: no new evictions start, but in-flight evictions finish
-- Above `downgrade_trigger`: actively evict data to the next lower tier
-- Above `reservation_limit`: new reservations are denied (triggers OOM retry)
+- Above `downgrade_trigger_fraction`: actively evict data to the next lower tier
+- Above `reservation_limit_bytes` / `reservation_limit_fraction`: new reservations are denied (triggers OOM retry)
 
 The gap between `trigger` and `stop` prevents oscillation — without it, evicting one batch could drop below trigger, then the next allocation re-triggers eviction.
 Configuration loading enforces `0 < downgrade_stop_fraction < downgrade_trigger_fraction <= 1`

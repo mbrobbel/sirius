@@ -65,7 +65,7 @@
 
 **Pattern:** Crash during physical plan generation for deeply nested queries (many subqueries or CTEs).
 
-**Symptoms:** Segfault with a very deep call stack in `gpu_physical_plan_generator.cpp`.
+**Symptoms:** Segfault with a very deep call stack in `src/planner/sirius_physical_plan_generator.cpp`.
 
 **Fix:** Convert recursion to iteration, or increase stack size. Check for infinite recursion in plan generation.
 

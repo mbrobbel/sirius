@@ -35,7 +35,6 @@ An operator's position in a pipeline is determined by `sirius_engine::initialize
 | `is_sink()` | Whether this operator has a `sink()` implementation for pushing data to downstream ports — true for unconditional sinks, or when the tree parent is a sink parent (PARTITION, BUILD_FILTER, DENSE_COUNT_JOIN) |
 | `get_next_task_hint()` | Checks port readiness, returns `READY` or `WAITING_FOR_INPUT_DATA` |
 | `get_next_task_input_data()` | Pops one data batch from each input port |
-| `can_create_more_tasks()` | Signals task exhaustion |
 
 See [Task Creator](task-creator.md) for per-operator overrides.
 
@@ -419,7 +418,7 @@ Key members:
 - `join_type` — INNER, LEFT, RIGHT, OUTER, SEMI, ANTI, RIGHT_SEMI, RIGHT_ANTI, MARK, SINGLE
 - `_partition_build_states` — one `per_partition_build_state` per BUILD_PROBE partition slot, holding that slot's cached `hash_table` (`cudf::hash_join`), `distinct_hash_table` (used instead when build keys are proven unique), `filtered_table` (`cudf::filtered_join` for SEMI/ANTI/MARK), materialized `build_table`, `device_id`, and per-slot atomic `build_state`
 - `_build_has_null` — join-wide atomic recording whether any build key was NULL (drives the MARK three-valued mask)
-- `key_casts` — type alignment info for hash key matching
+- `_prepared_keys` (`prepared_keys()`) — one `prepared_key` per equality or NULL-safe key: left/right column index, the cuDF type both operands share, and whether it is a hash key; `wrap_join_child` partitions both inputs on these columns and types; a correlated MARK lists only its correlation keys, so a group never spans partitions
 - `unique_build_keys` / `unique_probe_keys` — cardinality hints (used to select distinct vs standard hash join)
 - `mark_join_build_switch_ratio` — threshold for adaptively building a STANDARD MARK join on the smaller (left) side
 - `_kept_build_streaming` — RIGHT_SEMI/RIGHT_ANTI built on the kept side with a streamed probe (see kept-build above); per slot, `kept_matched` holds the match flags and `probes_in_flight` counts unfinished probe tasks
