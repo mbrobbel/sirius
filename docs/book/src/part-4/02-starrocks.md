@@ -50,7 +50,7 @@ the right column.
 | Merging exchange node, with sort info, offset and limit | `PortMode::gather(GatherOrder::merge(order))`, then `limit(n, offset)` |
 | Runtime filter 21 | `ValueId` 21: `f21`, from a value sink to a value source |
 | Scan ranges for this instance | `Shards::splits(ranges)`, stored in the plan |
-| Instance placement on compute nodes | The frontend's. It connects each port to the ports that share its edge id. Bindings place only this plan's worker on this node's GPU. |
+| Instance placement on compute nodes | The frontend's. It connects each port to the ports that share its edge id. The local runtime places this plan's worker at admission. |
 | Query execution attempt | One `ExecutionId` shared by all plans in this attempt. If the frontend reuses a query id on retry, the host must supply a fresh execution id. |
 | Result sink | `Output "result"` in the one `frag0` plan |
 
@@ -430,8 +430,8 @@ edge between two plans of one process is its own choice. It never changes what t
 
 ## What prepare binds
 
-A node prepares each plan on its own, with `Bindings::local()`: the plan's one worker, `local#0`,
-goes on this node's GPU. The bindings carry no scan ranges, because the plan already holds them,
+A node prepares each plan on its own with `Bindings::local()`. At admission, the runtime puts
+`local#0` on the node's only GPU. The bindings carry no scan ranges, because the plan holds them,
 and no peers. The host gives each plan the query's execution id and connects each of its ports by
 edge id ([Connecting plans](../part-2/04-ports-and-bindings.md#connecting-plans)). The exact API
 for that is open. A sketch for the `frag1` plan of instance k:
@@ -459,8 +459,8 @@ let prepared = context.prepare_with(&frag1_plan, Bindings::local(), options)?;
 
 For each edge, `peers_of` looks up the senders and complete ordered list of receiving ports
 in the frontend's placement. A backend address alone does not identify a GPU or distinguish a
-restarted process, so the lookup must name live processes. Port peers stay out of the bindings: a
-binding places this plan's worker, and the peers say where its edges lead.
+restarted process, so the lookup must name live processes. The peers say where the plan's edges
+lead and stay out of the local bindings.
 
 ### Scheduling
 
@@ -570,7 +570,7 @@ Output "x11" on set0[4]
    └─ Scan lineitem [l_orderkey, l_extendedprice, l_discount]  on local[1]  shards=splits (3 splits)
 ```
 
-The scan runs on `local[1]` and reads this instance's scan ranges. `Bindings::local()` places
+The scan runs on `local[1]` and reads this instance's scan ranges. At admission the runtime places
 `local#0` and all four workers of `set0[4]` on this node's one GPU, so the exchange runs inside
 one process. `start()` gives the node four `OutputReader`s, one per destination. The exchange's
 own id, `x1`, is local to this plan; the `Output` carries the frontend's id in its name. A sink

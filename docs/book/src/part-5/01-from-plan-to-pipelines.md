@@ -59,7 +59,8 @@ the [worked example](#worked-example-q2s-partial-aggregate)).
 In the proposed API, `prepare` checks the plan and its bindings, resolves worker-local properties
 marked `auto`, and lowers the whole plan. Lowering is internal: its output is a graph of engine
 pipelines, which the API does not expose. A plan is everything one execution runs in one process,
-so lowering sees every node and every worker of the plan at once.
+so lowering sees every node and every worker of the plan at once. Pipelines refer to logical
+workers until admission assigns them to GPUs.
 
 This is Q2 (pricing summary) in one process with four GPUs, from
 [Aggregation](../part-3/02-aggregation.md):
@@ -78,7 +79,7 @@ Output "result" on set0[1]
                      └─ Scan lineitem ...  on set1[4]  shards=files_round_robin
 ```
 
-`Bindings::local()` places `set1#0..3` on GPUs 0 to 3 and `set0#0` on GPU 0. Each worker of the
+Suppose admission places `set1#0..3` on GPUs 0 to 3 and `set0#0` on GPU 0. Each worker of the
 four-worker set scans its own files, so `set1#2` reads files 2, 6, 10, ..., 254, and it receives
 partition 2 of `x1` from all four workers.
 

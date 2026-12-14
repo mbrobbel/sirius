@@ -295,7 +295,7 @@ Prepare the plan with `Bindings::local()` on the machine with four GPUs:
     let result = prepared.collect()?;
 ```
 
-`Bindings::local()` puts `set1#k` on GPU `k` and `set0#0` on GPU 0 (see [One process, or
+In this run, `set1#k` is on GPU `k` and `set0#0` on GPU 0 (see [One process, or
 two](00-running-example.md#one-process-or-two)). From `set1#0` to `set0#0` the bytes stay on GPU 0,
 which the two workers share. From `set1#1..3` they are copied between GPUs in the process. The
 copies never change the result.

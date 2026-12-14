@@ -342,7 +342,7 @@ the histogram again.
 ## Worker granularity
 
 Each worker binds to one GPU of its process. The plan names the worker that owns a partition, and
-the bindings identify its GPU. This has two costs.
+the runtime chooses its GPU at admission. This has two costs.
 
 Inside a process, the plan routes rows between its GPUs, one logical stream per sender and
 partition. Across processes, the transport carries the streams of each port edge between pairs of

@@ -7,7 +7,7 @@ plan connects to a source port in another, and the network carries the rows.
 
 ## Transport follows the edge
 
-`Bindings::local()` places a plan's workers on this context's GPUs. The engine picks a transport
+At admission the runtime places workers on local GPUs. The engine picks a transport
 for each edge from where its two ends are.
 
 | Edge | Current mechanism |

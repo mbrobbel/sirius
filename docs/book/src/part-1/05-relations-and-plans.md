@@ -401,8 +401,8 @@ set*, `WorkerSet::local()`: one worker, printed `local#0`. `ScanOptions::default
 there. In C++ the worker set of `Relation::input` defaults to `WorkerSet::local()`; Rust spells it
 out. Every node above a leaf runs on its input's set.
 
-A worker is a logical slot. `Bindings::local()` places it on one of this context's GPUs when you
-prepare the plan. With one worker, every row is on that worker, so every relation has the
+A worker is a logical slot. With `Bindings::local()`, the runtime chooses its GPU at
+admission. With one worker, every row is on that worker, so every relation has the
 distribution `single(local[1])`:
 
 ```cpp

@@ -40,8 +40,8 @@ The following rules apply to plans built with the proposed API.
 3. **Runtime choices are plan values.** An adaptive choice is a `Decide` node with a pure
    policy and enumerated, labeled alternatives: exchange modes, partition counts, or whole
    subtrees under a `Choose`. The `ExecutionReport` records the chosen label.
-4. **Bindings say where, never what.** Preparation places the plan's workers on this context's
-   GPUs and binds named inputs to sources. Bindings never name another process, and they never
+4. **Bindings say where, never what.** Preparation binds named inputs to sources. At admission,
+   the runtime places workers on local GPUs. Bindings never name another process, and they never
    change nodes, routing, partitioning or a scan's shard rule
    ([Bindings: where, never what](04-ports-and-bindings.md#bindings-where-never-what)).
 5. **Builders may help; plans may not hide.** Convenience helpers expand into ordinary nodes, and

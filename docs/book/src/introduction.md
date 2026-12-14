@@ -79,8 +79,8 @@ flowchart LR
   exe -.->|"ports, connected by the host"| other["Executions in other processes"]
 ```
 
-Preparing a plan places its workers on this context's GPUs and binds named inputs to sources. A
-caller that wants a different join or exchange builds or rewrites the plan before preparing it.
+Preparation binds named inputs to sources. The runtime assigns workers to GPUs when it admits
+the execution. A caller that wants a different join or exchange rewrites the plan before preparing it.
 Starting it returns an execution handle and a reader for each worker of each output. A reader
 delivers batches. Waiting on the execution gives its terminal outcome. A plan with ports also
 exchanges rows with the executions the host connected it to.

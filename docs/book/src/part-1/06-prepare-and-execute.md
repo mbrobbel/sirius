@@ -35,26 +35,28 @@ returns a `PreparedPlan` or an error. `plan.prepare(context, bindings)` is the s
 from the plan. If preparation fails, everything it acquired is released. A prepared plan retains
 the plan and the engine, so it stays valid after your `Plan` and `Context` handles are gone.
 
-For a plan that reads only files, `Bindings::local()` is enough. It places the plan's workers on
-this context's GPUs, round-robin, so the one worker of `local[1]` runs on your first GPU.
+For a plan that reads only files, `Bindings::local()` is enough. It leaves GPU placement to the
+local runtime. The plan fixes the worker count. When execution starts, the runtime chooses a GPU
+for each worker from the devices this context can use.
 
 Preparation does four things, in order:
 
 1. **Checks support.** It checks that this engine build supports every node, type, function and
-   kind of runtime value in the plan, and that the GPUs the plan is placed on can run it. It
-   accepts any valid plan; what this build or these GPUs cannot run fails with `unsupported`
+   kind of runtime value in the plan, and that the context has GPUs capable of running it.
+   A valid plan that this build or this hardware cannot run fails with `unsupported`
    ([Checking a plan](03-context-and-session.md#checking-a-plan)).
 2. **Resolves `auto` properties.** A few worker-local properties may be left `auto` in the plan,
    such as the [build side](07-aggregates-joins-and-ordering.md#the-build-side) of a join.
-   Preparation picks each value deterministically from the plan, the engine build and the bound
-   GPUs, without a cost search, and the report records it. An explicit value that the engine
+   Preparation picks each value deterministically from the plan, the engine build and the
+   available devices, without a cost search. The report records it. An explicit value the engine
    cannot honor fails with `unsupported`.
-3. **Binds.** Workers are placed on this context's GPUs, named inputs bound to their sources, and
-   the workers of each `Output` to readers. A relative scan path is resolved against the working
-   directory. Missing or inconsistent bindings fail with `binding_mismatch`.
-4. **Snapshots resources.** The prepared plan holds what it needs to start. Nothing runs yet. At
-   `start` the scheduler admits the plan's tasks, and each port the host connected makes first
-   contact with the other end of its edge.
+3. **Binds.** It attaches named inputs to their sources, assigns readers to the workers of each
+   `Output` and resolves relative scan paths against the working directory. Missing or inconsistent
+   bindings fail with `binding_mismatch`.
+4. **Snapshots resources.** The prepared plan retains what it needs to start. It reserves no GPU.
+
+At `start`, the scheduler places workers on GPUs that support the prepared plan as it admits
+work. Each port the host connected makes first contact with the other end of its edge.
 
 Preparation changes no node, routing or partitioning: it never replans, falls back or rewrites. It
 lowers the plan to the engine's pipelines internally, and that form is not part of the API.
@@ -273,7 +275,7 @@ A *completed* input supplies every batch before the execution starts; nothing ca
 `InputSource::completed(schema, batches)` builds one. It needs no context.
 
 To bind the source, use `Bindings::builder()` instead of `Bindings::local()`. The builder starts
-from the same local placement. `input(name, source)` attaches the source to the `Input` with that
+from the same local placement policy. `input(name, source)` attaches the source to the `Input` with that
 name and consumes it.
 
 ```cpp
@@ -477,7 +479,7 @@ The phase tells you how far you got, and in Rust it also decides the error enum
 | Phase | Typical codes | Rust enum | What it means |
 |---|---|---|---|
 | Building relations and plans | `invalid_plan` | `PlanError` | Structure, scope, type or distribution is wrong, or the registry does not know a function. Fix the builder code. |
-| `prepare`, `prepare_with` | `unsupported` | `PrepareError` | The plan is valid, but this engine build or the bound GPUs cannot run it or cannot honor an explicit property. |
+| `prepare`, `prepare_with` | `unsupported` | `PrepareError` | The plan is valid, but this engine build or the available GPUs cannot run it or cannot honor an explicit property. |
 | `prepare`, `prepare_with` | `binding_mismatch` | `PrepareError` | An input binding is incomplete or inconsistent, or a sender position or hash partition is already claimed locally for this run and edge. |
 | First contact on a port | `binding_mismatch` | `ExecutionError` from readers and `wait()` | Participants disagree on the shared spec or receiver list, or the claims overlap or leave gaps ([First contact](../part-2/04-ports-and-bindings.md#first-contact)). No row has crossed the edge. |
 | First contact on a port | `transport` | `ExecutionError` from readers and `wait()` | The other end of a port made no contact before the first-contact deadline (the proposed `with_first_contact_deadline`). |

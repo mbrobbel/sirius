@@ -266,7 +266,7 @@ On one machine with four GPUs, binding is one call:
     let prepared = context.prepare(&plan, Bindings::local())?;
 ```
 
-`Bindings::local()` places `set1#0..3` on this context's four GPUs and `set0#0` on GPU 0, next to
+In this run the runtime places `set1#0..3` on four GPUs and `set0#0` on GPU 0, next to
 `set1#0`. All four exchanges and the `f2` -> `f3` merge run inside this process. `x4` from
 `set1#0` to `set0#0` is a hand-off on one GPU; the other rows move by peer copies between GPUs.
 The process that prepared the plan reads the result from its one reader.

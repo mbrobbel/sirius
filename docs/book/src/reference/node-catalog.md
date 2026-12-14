@@ -380,7 +380,7 @@ Grouped or ungrouped aggregation in one of four phases.
   build side is local to each worker and changes nothing another worker receives. Under
   `broadcast_build` and `decided` the build side follows from the exchanges, so `Plan::create`
   rejects `auto` with `invalid_plan`, a [check without a number](#checked-by-plancreate).
-  `prepare` resolves `auto` deterministically from the plan, the engine build and the bound
+  `prepare` resolves `auto` deterministically from the plan, the engine build and the available
   devices, with no cost search. The fingerprint covers `auto` as built. An explicit side the engine cannot honor fails `prepare` with `unsupported`. A
   `mark` join builds on its right input, because its left rows are the probe rows that get the
   mark: `BuildSide::left` and `BuildSide::auto_` fail at the builder call with `invalid_plan`.
@@ -878,7 +878,7 @@ configuration.
 
 Each invariant has a number you can cite. The checks run at three gates: `Plan::create` checks the
 plan on its own (V1-V20, V24 and V26-V28), `prepare` checks it against this engine build, the
-bound GPUs and the bindings (V21-V23), and first contact checks each port edge (V25).
+available GPUs and the bindings (V21-V23), and first contact checks each port edge (V25).
 [The invariants](../part-2/07-validation.md#the-invariants) gives the full reason and an
 example error for each.
 
@@ -932,9 +932,9 @@ A plan whose bindings fail V23 fails with `binding_mismatch`.
 
 | # | Invariant | Why |
 |---|---|---|
-| V21 | Every node, type, function and value kind is supported by this engine build and the bound GPUs, including types that cross exchanges and ports and key types the hash scheme defines. | The host can report an unsupported operator or type before running the plan. |
+| V21 | Every node, type, function and value kind is supported by this engine build and the available GPUs, including types that cross exchanges and ports and key types the hash scheme defines. | The host can report an unsupported operator or type before running the plan. |
 | V22 | Registered scan kinds are implemented. | A host-registered source needs its reader in this process. |
-| V23 | Every worker of every set is bound exactly once to a GPU of this context. Every `Input` is bound, with one source per worker of its set and the `Input`'s schema. | Every logical worker needs exactly one place to run. |
+| V23 | Local bindings cover every worker. Admission assigns each worker to one GPU of this context. Every `Input` is bound, with one source per worker of its set and the `Input`'s schema. | Every logical worker needs exactly one place to run. |
 
 `prepare` also resolves relative scan paths. It opens no file unless `SourceCheck::at_prepare` asks
 for the early source check. That check is not a plan invariant: it compares files with the plan

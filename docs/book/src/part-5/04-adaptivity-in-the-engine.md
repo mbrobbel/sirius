@@ -37,8 +37,8 @@ neither see nor replay it.
 
 ## Where each decision goes
 
-A decision that changes what each receiving worker gets belongs in the plan. Placement goes to the
-bindings. The rest stays with the engine.
+A decision that changes what each receiving worker gets belongs in the plan. The runtime
+chooses each worker's GPU at admission.
 
 | Decided today by `compute_hash_join_partition_strategy` | Home in the explicit design |
 |---|---|
@@ -46,7 +46,7 @@ bindings. The rest stays with the engine.
 | Partition count across GPUs | Worker set size, `Partitions::fixed`, or `Partitions::decided_by` |
 | `BUILD_PROBE` or `STANDARD` | Engine-owned: a local algorithm on one worker |
 | Partition count inside one GPU, for memory | Engine-owned: local sub-partitioning |
-| Placement on GPUs | The default or explicit partition map selects the worker. `Bindings::local()` selects its GPU. |
+| Placement on GPUs | The default or explicit partition map selects the worker. The runtime selects its GPU at admission. |
 
 Partition count appears twice because today's count does two jobs. It **routes**: partition *p*
 runs on one GPU, so the count decides which GPU sees which rows. It also **targets an average

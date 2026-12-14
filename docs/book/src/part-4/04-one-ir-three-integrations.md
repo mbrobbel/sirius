@@ -11,12 +11,12 @@ compute nodes. The proposed API needs to express both arrangements.
 | Who supplies the plan? | The extension translates an optimized DuckDB plan. | A coordinator writes one plan per process. | The frontend schedules fragments. Each node translates the instances it receives, one plan per instance. |
 | How much can one caller see? | The whole query. | The whole query; each plan covers one process. | One instance and the contracts of the edges it shares with other instances. |
 | Who assigns scan work? | DuckDB supplies a snapshot or files. The extension chooses a shard rule. | The coordinator gives each plan its files and a shard rule. | The frontend supplies ranges for each instance. |
-| What does the caller bind? | Its plan's workers to this process's GPUs, with `Bindings::local()`. | Its plan's workers to this process's GPUs, with `Bindings::local()`. The coordinator connects the ports under one execution id. | Its plan's worker to the node's GPU. The frontend connects the ports under its query id. |
+| What does the caller bind? | The caller delegates placement with `Bindings::local()`. | The caller delegates placement with `Bindings::local()`. The coordinator connects the ports under one execution id. | The caller uses `Bindings::local()` on a single-GPU node. The frontend connects the ports under its query id. |
 | Who consumes the result? | The extension feeds batches into DuckDB. | The process whose plan has the `Output`. | The compute node that runs the result fragment answers the frontend. |
 
 An **exchange** appears wherever Sirius carries rows across workers in one process. A **port**
 appears wherever it carries rows to another execution, and its contract states what both ends must
-share. A **binding** places each worker of a plan on one of this process's GPUs. The kernel,
+share. With **local bindings**, the runtime places workers on GPUs at admission. The kernel,
 transport and batch size can change without changing which worker receives an order.
 
 ## One query, three shapes

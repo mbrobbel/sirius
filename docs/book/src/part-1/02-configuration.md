@@ -214,7 +214,7 @@ only. Three facts connect the configuration to the plans it runs:
 - **Workers live in the plan.** A plan can spread work over this process's GPUs, for example a
   four-worker set made with `WorkerSet::create(4)`; see
   [Workers and worker sets](../part-2/02-workers-and-scans.md#workers-and-worker-sets).
-  `Bindings::local()` places those workers on the admitted GPUs at prepare; see
+  With `Bindings::local()`, the runtime places those workers on GPUs at admission. See
   [Bindings](../part-2/04-ports-and-bindings.md#bindings-where-never-what).
 - **Ports connect processes.** Work across processes uses one plan per process. An exchange sink
   or source that leaves the process is a port, and the host connects the ports of plans in

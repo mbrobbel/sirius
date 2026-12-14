@@ -26,11 +26,10 @@ plan. Nothing has reached Sirius yet.
 
 ## One process, N workers
 
-A [worker](../part-2/02-workers-and-scans.md) is bound to exactly one GPU, so a machine
-with four admitted GPUs gives the extension a set of four workers, made with
-`WorkerSet::create(4)`. The extension also makes a one-worker set to receive the final result.
-`explain()` prints them as `set1[4]` and `set0[1]`. `Bindings::local()` places each set
-round-robin over this context's GPUs, starting at GPU 0.
+On a machine with four GPUs, the extension can build a set of four
+[workers](../part-2/02-workers-and-scans.md) with `WorkerSet::create(4)`. It also makes a
+one-worker set to receive the final result. `explain()` prints them as `set1[4]` and `set0[1]`.
+With `Bindings::local()`, the runtime assigns each worker to one GPU at admission.
 
 The proposed integration shares one runtime across Sirius-enabled DuckDB databases in the
 process. The extension prepares each query on that runtime. Upstream documents one active
@@ -38,14 +37,12 @@ context per process as a caller responsibility. A prepared plan keeps the engine
 engine counts as active until the last prepared plan is gone. Enforcing one active engine and
 sharing the runtime across databases are separate lifecycle changes. [Runtime ownership](https://github.com/sirius-db/sirius/issues/2448) · [Process-wide enforcement](https://github.com/sirius-db/sirius/issues/2457)
 
-A small query does not have to use every GPU. The extension can build a set of two workers, which
-`Bindings::local()` puts on GPUs 0 and 1. The set size is part of the plan, so `explain()` shows
-the choice. Which GPUs a context admits is a context setting. Choosing specific GPUs for one plan
-is [open question 35](../reference/open-questions.md#35-choosing-gpus-at-admission) (Part II,
-[Ports and bindings](../part-2/04-ports-and-bindings.md#bindings-where-never-what)).
+For a small query, the extension can build a two-worker set. The runtime can put those workers
+on separate GPUs or let them share one. The plan's set size stays the same in either case.
+[Ports and bindings](../part-2/04-ports-and-bindings.md#bindings-where-never-what)
 
-On a four-GPU machine, `set0#0` shares GPU 0 with `set1#0`, so the rows `set1#0` sends to the
-final gather stay on that GPU.
+In this example the runtime places each set round-robin over four GPUs. `set0#0` shares GPU 0
+with `set1#0`, so the rows `set1#0` sends to the final gather stay on that GPU.
 
 ```mermaid
 flowchart TB
@@ -367,7 +364,7 @@ batches are still being produced.
 
 | Binding | sirius-duckdb |
 |---|---|
-| Workers to GPUs | `Bindings::local()`: `set1#i` to GPU i, `set0#0` to GPU 0 |
+| Worker placement | `Bindings::local()` leaves the GPU assignment to admission. |
 | Named inputs to sources | None in Q5. An input would be bound with `Bindings::builder().input(name, source)` and a completed `InputSource` ([Named inputs](../part-2/04-ports-and-bindings.md#named-inputs)). |
 | Scan splits | None. Every scan's splits are fixed in the plan when it is built. |
 | Execution id | Generated locally. The plan has no ports, so no other execution shares it. |
@@ -392,25 +389,23 @@ boundary. [Physical plan generation](https://github.com/sirius-db/sirius/blob/ef
 ### Inside one machine
 
 Today each query is admitted onto a set of GPUs in its process, and the engine places work on them
-while the query runs. After the change, a placement lives in one of three places:
-
-- in the plan, when it changes what a worker ends up with;
-- in the bindings, when it says where a worker runs;
-- in the engine, when it only says how.
+while the query runs. In the proposed integration, the plan determines which rows each worker
+receives. The runtime chooses a GPU for each worker at admission and handles transfers between
+those GPUs during execution.
 
 | Today, on several GPUs in one process | After the change |
 |---|---|
-| Admission narrows each query to the first *k* GPUs of the engine's list (`gpus_per_query`, or fewer from estimated scan bytes when `admission_bytes_per_gpu` is set). | The plan fixes how many: a set of *k* workers. The bindings say which. Whether admission may choose them for `Bindings::local()` is [open question 35](../reference/open-questions.md#35-choosing-gpus-at-admission). |
+| Admission narrows each query to the first *k* GPUs of the engine's list (`gpus_per_query`, or fewer from estimated scan bytes when `admission_bytes_per_gpu` is set). | The plan fixes the worker count. The runtime assigns those workers to eligible GPUs at admission. See [decision 35](../reference/open-questions.md#35-choosing-gpus-at-admission). |
 | The scan manager hands out scan splits one at a time, round robin over the GPUs by default. | A `Shards` kind, fixed when the scan is built, or `Shards::dynamic()` when workers should claim splits at run time. |
 | `pin_table` spreads a table's chunks round robin over the GPUs, and a scan runs each chunk on the GPU that holds it. | Not settled: [open question 34](../reference/open-questions.md#34-scans-over-gpu-resident-data). |
 | The task creator places other tasks by locality: on the GPU holding most of their input bytes, or on a GPU of the NUMA node holding them. Any ready GPU may claim a task with no preference. | A worker's part of the plan runs on that worker's GPU. Moving rows to another GPU is an `Exchange`. |
-| Partition *p* goes to `active_gpu_ids[p % n]`. | Partition *p* goes to worker *p* mod \|W\|, and the bindings map workers to GPUs. |
+| Partition *p* goes to `active_gpu_ids[p % n]`. | Partition *p* goes to worker *p* mod \|W\|, and the runtime maps workers to GPUs at admission. |
 | Every task of a `BUILD_PROBE` partition must run on the GPU that holds its hash table. The pin is a correctness constraint, carried across an OOM reschedule. | A partition belongs to one worker and a worker to one GPU, so the constraint holds by construction. |
 | A broadcast join places one build copy per GPU. | A `broadcast` exchange to a set of *k* workers: one copy per worker. |
 | Joins and sorts choose their partition count at run time from measured bytes, and often partition into as many GPUs as there are, even when fewer would do. | `Partitions::fixed`, `one_per_worker`, or `Partitions::decided_by` to choose the count at run time. A count below the set size leaves some workers without partitions, and the report shows it. |
 | A batch needed on another GPU is cloned there by a peer copy or through host staging. | The engine's transport for that pair of GPUs ([Exchanges in the engine](../part-5/02-exchanges-in-the-engine.md)). |
 | Each GPU builds a partial Bloom filter, and the partials are merged. | `RuntimeFilterBuild` with `partial` scope, merged through a `ValueExchange`. |
-| The background prefetcher (off by default) runs only for a query admitted onto exactly one GPU. With more, it could upload a batch to a GPU other than the one its scan task runs on. | With fixed shards and bindings, every split's GPU is known at prepare, so a prefetcher has a target. Under `Shards::dynamic()` it is known when a worker claims the split. This stays engine work. |
+| The background prefetcher (off by default) runs only for a query admitted onto exactly one GPU. With more, it could upload a batch to a GPU other than the one its scan task runs on. | With fixed shards, the prefetcher knows each split's GPU at admission. Under `Shards::dynamic()` it is known when a worker claims the split. This stays engine work. |
 
 Fixed worker placement limits load balancing inside one machine. Today a ready GPU may claim any task that has no device
 preference, so a GPU that runs ahead picks up work the others have not started. With one worker per

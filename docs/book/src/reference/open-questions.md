@@ -7,7 +7,7 @@ decision as the design changes.
 | Theme | Questions |
 |---|---|
 | Plans and ports | [1](#1-how-plans-travel), [9](#9-open-plan-composition), [12](#12-decision-determinism-and-replay), [18](#18-hash-scheme-stability), [25](#25-open-registries-and-versioning), [32](#32-a-velox-plan-adapter), [37](#37-remote-source-settings-and-credentials), [39](#39-state-types-in-port-contracts) |
-| Topology and processes | [2](#2-worker-granularity), [3](#3-fixed-set-sizes), [15](#15-one-context-per-process), [23](#23-size-hints-for-unsized-sets) (withdrawn), [34](#34-scans-over-gpu-resident-data), [35](#35-choosing-gpus-at-admission), [36](#36-a-distribution-helper-for-one-machine) |
+| Topology and processes | [2](#2-worker-granularity), [3](#3-fixed-set-sizes), [15](#15-one-context-per-process), [23](#23-size-hints-for-unsized-sets) (withdrawn), [34](#34-scans-over-gpu-resident-data), [35](#35-choosing-gpus-at-admission) (answered), [36](#36-a-distribution-helper-for-one-machine) |
 | Lifecycle and flow | [4](#4-coordination-and-failure), [5](#5-backpressure), [20](#20-live-inputs), [21](#21-input-buffer-limits), [22](#22-dynamic-split-assignment), [28](#28-retry-api-and-who-decides), [30](#30-host-fed-split-channels), [38](#38-scheduling-and-spilling-across-concurrent-plans), [41](#41-spooled-ports) |
 | Runtime values and adaptivity | [6](#6-filter-waits), [7](#7-bloom-geometry-and-kinds), [11](#11-choose-limits-and-richer-policies), [26](#26-skew-aware-exchanges), [33](#33-re-planning-beyond-the-plans-alternatives), [40](#40-values-across-plans-beyond-filters) |
 | Semantics and coverage | [8](#8-nested-types-on-the-wire), [10](#10-shared-subplans-and-multicast), [13](#13-hints-and-certified-properties), [14](#14-host-registered-scan-kinds), [16](#16-expression-semantics), [17](#17-join-coverage), [19](#19-the-implicit-boundary), [29](#29-windows-over-a-global-order-prefix-value-mode), [31](#31-dialect-semantics) |
@@ -665,7 +665,7 @@ the copy that pinning was meant to avoid.
 |---|---|---|
 | Build from residency | The host obtains splits per GPU, uses `explicit_splits`, and binds the corresponding workers there. Count nonlocal reads in the report. | Requires placement at build time. Eviction or later placement changes can invalidate the locality assumption. |
 | Prefer local dynamic claims | Each worker claims its resident splits first, then unclaimed work. | Flexible under load, but a worker may still copy another's chunk. Only works if downstream operators accept any assignment. |
-| Resolve a resident shard kind at prepare | Bind each split using actual cache residency and worker placement. | The plan fingerprint would omit a decision that affects which worker reads which split. |
+| Resolve a resident shard kind at admission | Bind each split using actual cache residency and worker placement. | The plan fingerprint would omit a decision that affects which worker reads which split. |
 
 A table pinned by key raises a separate correctness question. Skipping an exchange requires proof
 that the source has the same key canonicalization, hash scheme, partition count and assignment
@@ -682,16 +682,14 @@ queries can therefore compete on the first GPU while others are idle.
 [GPU selection](https://github.com/sirius-db/sirius/blob/ef7eb2951a370f4293784549bc05fc46c7cc64f6/src/sirius_engine.cpp) ·
 [GPU admission issue](https://github.com/sirius-db/sirius/issues/1749)
 
-With explicit workers the plan fixes the count, for example a set of two workers. The open choice is when
-local bindings pick the two devices.
+**Answered.** With `Bindings::local()`, the runtime chooses the GPUs at admission. The plan
+fixes the number of logical workers. Preparation checks hardware support and resolves `auto`
+properties. Admission must honor those choices. Each worker stays on one GPU for the execution,
+and several workers can share a GPU. The selection policy can change between runs.
 
-- At **prepare**, the host can name the devices and the engine checks them once. Prefetch can
-  start early, but the host has to account for load.
-- When the plan's tasks **start**, the engine could resolve `Bindings::local()` against current
-  capacity. Checks and prefetch that depend on a device
-  would have to wait or cover every candidate. This option works within one process.
-
-Pinned splits make the choice observable in transfer costs. [GPU-resident scans](#34-scans-over-gpu-resident-data)
+Device-specific prefetch for fixed shards can start once the runtime knows the placement.
+Pinned splits make the choice observable in transfer costs.
+[GPU-resident scans](#34-scans-over-gpu-resident-data)
 
 ## 36. A distribution helper for one machine
 
@@ -745,6 +743,13 @@ without fusing plans or setting a query-count limit. Waiting tasks yield. Buffer
 resident hash tables and transport buffers still compete for memory. How should the scheduler
 order tasks, limit speculative work and select spill victims?
 [Scheduling and admission](../part-2/04-ports-and-bindings.md#scheduling-and-admission)
+
+Should the scheduler admit related plans in one process together? For example, it could
+reserve capacity for a producer when admitting its consumer. How would it recognize the
+dependency if the host submits the consumer first? A shared execution id identifies a host
+query, but says nothing about how many local plans will arrive. Any policy must preserve
+independent preparation, start, cancellation and reporting. The proposal adds no query
+group handle or requirement to submit all plans together.
 
 The motivating case is a join whose two sides come from different plans. When a host runs one
 plan per fragment, the probe side of a join can arrive through a port before its build side is

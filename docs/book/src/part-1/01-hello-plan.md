@@ -89,9 +89,9 @@ output run on that worker too.
 
 ## Running the plan
 
-The plan has one logical worker. At `context.prepare(plan, Bindings::local())`, the context
-places it on its first selected GPU. Preparation checks support, binds resources and resolves any
-local property the plan leaves as `auto`. This example has none.
+The plan has one logical worker. With `Bindings::local()`, the runtime chooses its GPU when
+execution starts. Preparation checks support, binds resources and resolves any local property
+the plan leaves as `auto`. This example has none.
 
 By default each file is checked against the schema when it is opened. To check every bound file
 before anything runs, prepare with options:

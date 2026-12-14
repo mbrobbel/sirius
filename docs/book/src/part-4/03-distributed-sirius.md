@@ -378,8 +378,8 @@ fn run_q7(context: &Context, coordinator: &mut Coordinator) -> sirius::Result<Co
     let prepared = context.prepare_with(&plan, Bindings::local(), options)?;
 ```
 
-`Bindings::local()` places each plan's sets round-robin over its own process's GPUs. Each process
-has its own binding block:
+In this run, each runtime places its plan's sets round-robin over its own GPUs at admission.
+Each process has its own binding block.
 
 ```text
 Plan "q7_host_a"

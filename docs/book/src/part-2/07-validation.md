@@ -388,10 +388,9 @@ Sirius never replans or falls back. The host decides what to do with a plan Siri
 
 ### Bindings, sizes and ports (`Plan::create`, `prepare` and first contact)
 
-**V23. Bindings place every worker of the plan on this context's GPUs, and every `Input` is
-bound.**
+**V23. Bindings cover every worker of the plan and supply every `Input`.**
 
-- *Why:* a worker needs a GPU to run on, and an `Input` needs a source for its rows. A one-worker
+- *Why:* `Bindings::local()` covers every set. The runtime assigns GPUs at admission. A one-worker
   `Input` takes one source, and an `Input` on a larger set takes one source per worker, in worker
   index order, each with the `Input`'s schema. Bindings never name another process, so this check
   needs nothing outside this context.

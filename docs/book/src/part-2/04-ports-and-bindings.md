@@ -2,8 +2,8 @@
 
 A plan runs in one process. Exchanges inside it move rows between that process's GPUs. Where a
 query spans processes, each process runs its own plan, and the exchanges at a plan's edge are
-**ports** to the plans of other executions. Bindings place a plan on this context's GPUs, and the
-host connects the ports. This chapter covers both.
+**ports** to the plans of other executions. The runtime places workers on local GPUs and the host
+connects the ports. This chapter covers both.
 
 ## A plan runs in one process
 
@@ -37,17 +37,16 @@ in the host. Sirius sees plans and ports.
 
 ## Bindings: where, never what
 
-A `Bindings` value says where a plan runs in this process:
+A `Bindings` value has two jobs in this process.
 
-- it places every worker of every set on one of this context's GPUs;
-- it attaches a source to every named `Input` (see
+- It delegates GPU placement to this context's runtime at admission.
+- It attaches a source to every named `Input` (see
   [Prepare and execute](../part-1/06-prepare-and-execute.md#feeding-completed-inputs)).
 
-It can do nothing else (rule 4, see
-[The ownership rule](01-everything-in-the-plan.md#the-ownership-rule)). A binding cannot add an
-exchange, change a partition count, swap broadcast for hash, move a filter, change which splits a
-worker reads, or name another process. A deployment that needs different communication needs a
-different plan.
+Under [rule 4](01-everything-in-the-plan.md#the-ownership-rule), a binding cannot add an exchange,
+change a partition count, swap broadcast for hash, move a filter, change which splits a worker
+reads, or name another process. A deployment that needs different communication needs a different
+plan.
 
 For a plan that reads only files, `Bindings::local()` is enough:
 
@@ -58,11 +57,16 @@ SIRIUS_TRY(prepared, context.prepare(plan, Bindings::local()));
 let prepared = context.prepare(&plan, Bindings::local())?;
 ```
 
-`Bindings::local()` places each set round-robin over this context's GPUs, starting at GPU 0. With
-four GPUs, `set1#0..3` run on GPUs 0 to 3, and `set0#0` shares GPU 0 with `set1#0`. They remain two
-workers, and the gather `x2` from `set1#0` to `set0#0` is a hand-off on the same device. Between two
-GPUs, rows move by a peer copy. Which GPUs a context admits is a context setting; choosing GPUs per
-plan is [open question 35](../reference/open-questions.md#35-choosing-gpus-at-admission).
+With `Bindings::local()`, the plan fixes the size of each worker set. Preparation checks that
+the context can run the plan. When execution starts, the runtime assigns each worker to one
+eligible GPU for that execution. Workers can share a GPU. A cap on GPUs leaves worker counts,
+partition ownership and shard assignments intact.
+
+For example, the runtime could place each set round-robin over four GPUs. Then `set1#0..3` run
+on GPUs 0 to 3, and `set0#0` shares GPU 0 with `set1#0`. The gather `x2` from `set1#0` to `set0#0`
+is a hand-off on the same device. Between two GPUs, rows move by a peer copy. Another run may
+use different GPUs. [Decision 35](../reference/open-questions.md#35-choosing-gpus-at-admission)
+explains when placement becomes known.
 
 `context.prepare_with(plan, bindings, options)` also takes `PrepareOptions`, such as
 `with_source_check(SourceCheck::at_prepare)`. Options tune one execution and never change what it
@@ -72,7 +76,7 @@ computes. Prepare accepts any valid plan, reports what this build or these GPUs 
 ### Named inputs
 
 A plan with an `Input` needs a source for it. `Bindings::builder()` starts from the same local
-placement and binds inputs by name. A one-worker `Input` takes one source:
+placement policy and binds inputs by name. A one-worker `Input` takes one source:
 
 ```cpp
 // batches: the std::vector<RecordBatch> to send, each with the orders schema
@@ -378,8 +382,8 @@ let options = PrepareOptions::default()
 let prepared = context.prepare_with(&plan, Bindings::local(), options)?;
 ```
 
-Port peers stay out of the bindings. A binding places this plan's workers on this process's
-GPUs; the peers say where its edges lead.
+Port peers stay out of the bindings. The runtime chooses GPUs within this process at admission.
+The peers say where the plan's edges lead.
 
 ### First contact
 
@@ -421,8 +425,10 @@ After first contact, three rules hold for every data port:
 ## Scheduling and admission
 
 The proposed scheduler runs the ready tasks of many plans on shared GPUs. It admits work
-according to available resources, without a fixed query count. Each plan runs independently.
-The scheduler neither groups nor fuses plans.
+according to available resources, without a fixed query count. Each plan has its own execution,
+cancellation and outcome. Whether the scheduler should coordinate admission of related plans
+in one process is [open](../reference/open-questions.md#38-scheduling-and-spilling-across-concurrent-plans).
+The host can prepare and start each plan separately. The scheduler never fuses plans.
 
 A host may submit the consumer first. While its source waits for first contact, its tasks
 must yield without holding a GPU or a memory reservation that its producer needs. Yielding

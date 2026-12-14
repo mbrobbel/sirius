@@ -7,7 +7,7 @@ their rows.
 
 ## Workers and worker sets
 
-A **worker** is a logical execution slot. Preparation binds each worker to exactly one GPU of
+A **worker** is a logical execution slot. At admission the runtime assigns each worker to exactly one GPU of
 this process. A **worker set** is a group of workers, created with `WorkerSet::create` from a
 size.
 
@@ -54,8 +54,8 @@ index.
 
 Worker sets have three properties.
 
-- **Workers are logical.** `set1#2` is a slot in the plan. At prepare time, `Bindings::local()`
-  places each worker on one of this context's GPUs
+- **Workers are logical.** `set1#2` is a slot in the plan. With `Bindings::local()` the runtime
+  chooses a GPU for each worker at admission
   ([Bindings: where, never what](04-ports-and-bindings.md#bindings-where-never-what)). A plan runs
   in one process. To use two machines, the host writes one plan per process and connects their
   ports ([Ports to other executions](01-everything-in-the-plan.md#ports-to-other-executions)).
@@ -67,9 +67,8 @@ Worker sets have three properties.
   needed no exchanges.
 
 A plan may use several sets. The running example uses the one-worker set for the final steps and
-the four-worker set for the rest. Workers of different sets may share a GPU: with
-`Bindings::local()` on a context with four GPUs, `set0#0` and `set1#0` both run on GPU 0. They
-remain two workers. Bindings decide that, and the plan does not change.
+the four-worker set for the rest. Workers can share a GPU. In the example, `set0#0` and
+`set1#0` both run on GPU 0. They remain two workers, each with its own share of the work.
 
 A plan never needs to know how many other plans run beside it. A plan that sends to or receives
 from another execution knows each such edge through its port contract, which states the senders

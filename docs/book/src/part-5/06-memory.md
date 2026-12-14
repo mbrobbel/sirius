@@ -39,7 +39,7 @@ sirius:
 
 ### Workers and memory spaces
 
-`Bindings::local()` places each worker of a plan on one of this context's GPUs. A worker uses that
+At admission the runtime places each worker on one of this context's GPUs. A worker uses that
 GPU's memory space and the HOST space of the GPU's NUMA node. Two things follow from the bindings:
 
 - Workers on GPUs of the same NUMA node share a HOST space. On a machine whose GPUs 0 and 1 sit on
@@ -53,7 +53,7 @@ On two machines, each process runs its own plan, and ports join the plans. Each 
 own tiers, and a port edge between them moves rows through the transport.
 
 A chunk loaded with `pin_table` already lives on a particular GPU. With fixed shards, the plan
-assigns the chunk to a logical worker and the bindings later select that worker's GPU. The two
+assigns the chunk to a logical worker and the runtime later selects that worker's GPU. The two
 placements can disagree. How a scan should follow pinned data is [open question
 34](../reference/open-questions.md#34-scans-over-gpu-resident-data).
 

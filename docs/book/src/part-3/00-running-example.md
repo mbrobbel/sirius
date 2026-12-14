@@ -189,13 +189,13 @@ four-worker set prints as `set1[4]`, with the workers `set1#0` to `set1#3`. A pl
 stays on the four workers prints that set as `set0[4]`.
 
 The one worker coordinates nothing and has no special role: it is the worker the plan sends those
-rows to. A worker set names no GPU. `Bindings::local()` places its workers on this context's GPUs
-at `prepare`.
+rows to. A worker set names no GPU. With `Bindings::local()`, the runtime chooses a GPU for
+each worker at admission.
 
 ## One process, or two
 
-**One process with four GPUs** is the main case. `Bindings::local()` places each set round-robin
-over this context's GPUs, starting at GPU 0. For Q1 from the next chapter, the placement reads:
+**One process with four GPUs** is the main case. Throughout these examples, assume the runtime
+places each set round-robin over GPUs 0 to 3. Here is that placement for Q1 from the next chapter.
 
 ```text
 Plan "q1_shipped_revenue"
@@ -310,7 +310,7 @@ ordered receiver list. They check the sender and partition claims together. A mi
 `binding_mismatch` before a row crosses. A hash port's contract fixes the hash scheme and the
 partition count, so both ends agree on which keys go where.
 
-The bindings choose a GPU for each worker and change nothing else in the plan (rule 4,
+GPU placement leaves the plan unchanged (rule 4,
 [Bindings: where, never what](../part-2/04-ports-and-bindings.md#bindings-where-never-what)). Each
 process runs its own plans, and each plan has its own fingerprint. One process or two, the query
 returns the same rows. Arrival order, filter timing and the rows selected by an unordered limit

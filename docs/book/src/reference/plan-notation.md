@@ -363,7 +363,8 @@ binding:
   set1#3 -> gpu3
 ```
 
-A binding block covers one plan in one process. Across processes, each plan has its own block.
+A binding block illustrates one placement at admission. It covers one execution in one process.
+The same plan can run again with a different placement.
 
 ### Engine pipelines
 

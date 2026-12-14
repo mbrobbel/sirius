@@ -96,8 +96,9 @@ it.
 ## Workers and GPUs
 
 A plan has *logical* workers, such as `local#0` or `set1#2`. The admitted GPUs are *physical*.
-At prepare, `Bindings::local()` places the plan's workers on this context's GPUs, round-robin over
-`devices()` in order. With four GPUs and a four-worker set, each worker gets its own GPU.
+With `Bindings::local()`, the runtime chooses among the GPUs in `devices()` when it admits
+the execution. A four-worker set still has four workers if the runtime chooses two GPUs.
+Several workers can share a GPU.
 
 A worker runs on exactly one GPU
 ([Workers and worker sets](../part-2/02-workers-and-scans.md#workers-and-worker-sets)).
@@ -200,7 +201,7 @@ to ask. A prepared plan you do not start releases what it bound when you drop it
 | Where | Question | Typical error |
 |---|---|---|
 | `Plan::create` / `Plan::from_root` | Is this a well-formed plan? Do scopes, types and distributions line up? Do its port contracts fit the nodes around them? | `invalid_plan` |
-| `Context::prepare` / `prepare_with` | Can this engine build and the bound GPUs run it? Do the bindings fit the plan? With `SourceCheck::at_prepare`: do the bound files match the schema? | `unsupported`, `binding_mismatch`, `source_mismatch` |
+| `Context::prepare` / `prepare_with` | Can this engine build and the available GPUs run it? Do the bindings fit the plan? With `SourceCheck::at_prepare`: do the bound files match the schema? | `unsupported`, `binding_mismatch`, `source_mismatch` |
 | First contact on a port, after `start` | Do the shared specs and receiver lists agree? Do the claims cover the edge exactly? | `binding_mismatch`, before any row crosses |
 
 A plan without ports never reaches the third check.
