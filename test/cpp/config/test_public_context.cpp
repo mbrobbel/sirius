@@ -442,7 +442,7 @@ TEST_CASE("public start executes a prepared Parquet scan and filters",
     } original;
     std::filesystem::current_path(fixture.parent_path());
     auto prepared = prepare(fixture.filename(), false);
-    std::filesystem::current_path(fixture.parent_path().parent_path());
+    std::filesystem::current_path("..");
 
     auto started = std::move(prepared).start();
     REQUIRE(started);

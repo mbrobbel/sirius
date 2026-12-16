@@ -1153,7 +1153,7 @@ namespace {
 /// exactly one.
 std::string documented_yaml_example(std::string_view marker)
 {
-  std::ifstream doc(SIRIUS_PROJECT_ROOT "/docs/super-sirius/configuration.md");
+  std::ifstream doc(std::string(SIRIUS_PROJECT_ROOT) + "/docs/super-sirius/configuration.md");
   REQUIRE(doc.is_open());
   bool in_yaml = false;
   bool marked  = false;

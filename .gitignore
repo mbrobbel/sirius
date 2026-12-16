@@ -11,7 +11,7 @@ test/__pycache__/
 tpch-data/dbgen
 .vscode/
 *.duckdb
-!test/cpp/integration/integration.duckdb
+!test/cpp/integration/data/duckdb/integration.duckdb
 !test/cpp/integration/data/duckdb/tpcds.duckdb
 CMakeFiles/
 CMakeCache.txt

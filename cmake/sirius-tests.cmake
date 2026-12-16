@@ -17,6 +17,14 @@ set_target_properties(
              LINKER_LANGUAGE CXX
              LINKER_TYPE BFD)
 
+# Default root of the test fixture tree; $SIRIUS_TEST_ROOT overrides it at run
+# time.
+set(SIRIUS_TEST_ROOT
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    CACHE PATH "Default root of the test fixture tree")
+set(SIRIUS_TEST_ROOT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/sirius_test_root.hpp")
+configure_file(cmake/sirius_test_root.hpp.in "${SIRIUS_TEST_ROOT_HEADER}" @ONLY)
+
 add_executable(sirius_unittest ${TEST_SOURCES} src/sirius_extension_entry.cpp
                                test/cpp/utils/sirius_extension_loader.cpp)
 # Export DuckDB's host API for third-party extensions such as Iceberg.
@@ -28,9 +36,6 @@ target_link_libraries(sirius_extension_host PRIVATE Catch2::Catch2WithMain
 sirius_link_duckdb_extensions(sirius_extension_host PRIVATE)
 target_include_directories(sirius_extension_host
                            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test/cpp")
-target_compile_definitions(
-  sirius_extension_host
-  PRIVATE SIRIUS_PROJECT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 set_target_properties(
   sirius_extension_host
   PROPERTIES ENABLE_EXPORTS ON
@@ -288,7 +293,7 @@ target_compile_definitions(
     CCCL_IGNORE_DEPRECATED_STREAM_REF_HEADER
     $<BUILD_INTERFACE:SIRIUS_DEFAULT_LOG_DIR="${CMAKE_BINARY_DIR}/log">
     $<BUILD_INTERFACE:SIRIUS_UNITTEST_LOG_DIR="${CMAKE_CURRENT_BINARY_DIR}/test/cpp/log">
-    $<BUILD_INTERFACE:SIRIUS_PROJECT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}">)
+)
 
 # -----------------------------------------------------------------------------
 # sirius_distributed_unittest — the tests a change to distributed execution is
@@ -321,6 +326,15 @@ add_executable(
   $<TARGET_OBJECTS:sirius_public_api_test>
   $<TARGET_OBJECTS:sirius_connector_registry_test>
   $<TARGET_OBJECTS:sirius_pin_table_test>)
+foreach(_target sirius_unittest sirius_extension_host
+                sirius_distributed_unittest sirius_cuda_fault_test)
+  if(TARGET ${_target})
+    target_compile_options(
+      ${_target}
+      PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-include;${SIRIUS_TEST_ROOT_HEADER}>")
+  endif()
+endforeach()
+
 target_include_directories(
   sirius_distributed_unittest
   PRIVATE $<TARGET_PROPERTY:sirius_unittest,INCLUDE_DIRECTORIES>)

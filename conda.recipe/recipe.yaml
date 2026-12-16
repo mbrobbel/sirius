@@ -2,6 +2,8 @@ schema_version: 1
 
 context:
   version: "0.0.0"
+  # Catch2 includes the patch version in its shared library SONAME.
+  catch2_version: "3.16.1"
   # The source copy has no git history; give the DuckDB checkout the commit it
   # was copied from, so the revision is recorded in the package, and DuckDB's
   # build can read it.
@@ -31,23 +33,22 @@ source:
       - .git/**
       - "**/.git"
       - bench/**
-      - docs/**
       - experimental/**
       - sirius-duckdb/vcpkg/**
-      - test/**
       - test_datasets/**
       - tools/**
 
 outputs:
-  - package:
-      name: libsirius
+  # Built once and shared by libsirius and sirius-test.
+  - staging:
+      name: sirius-build
     build:
-      number: 0
-      string: cuda${{ cuda_version }}_h${{ hash }}_${{ build_number }}
       script:
         - set -euo pipefail
         - ${{ record_duckdb_revision }}
         - record_duckdb_revision duckdb
+        # Tests using __FILE__ run with the installed fixture tree as their cwd.
+        - export CXXFLAGS="${CXXFLAGS} -fmacro-prefix-map=${SRC_DIR}/test=./test"
         - |
           cmake -S "${SRC_DIR}" -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
@@ -57,12 +58,41 @@ outputs:
             -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
             -DSIRIUS_BUILD_SHARED=ON \
             -DSIRIUS_BUILD_STATIC=OFF \
-            -DSIRIUS_BUILD_TESTS=OFF \
+            -DSIRIUS_BUILD_TESTS=ON \
+            -DSIRIUS_TEST_ROOT="${PREFIX}/share/sirius-test" \
             -DSIRIUS_DISTRIBUTION_DEFAULTS=ON
         - cmake --build build --target sirius_library -j"${CPU_COUNT}"
         - cmake --install build --component sirius_library
-      skip:
-        - not linux
+        # Tests need the developer defaults for distributed SQL and telemetry.
+        # Reuse the build tree so only consumers of distribution_defaults.hpp rebuild.
+        - cmake -S "${SRC_DIR}" -B build -DSIRIUS_DISTRIBUTION_DEFAULTS=OFF
+        - cmake --build build --target sirius_unittest sirius_cuda_fault_test -j"${CPU_COUNT}"
+        # The test tree mirrors the repository layout, which is what the tests and
+        # scripts/run_unit_tests.py expect.
+        - |
+          root="${PREFIX}/share/sirius-test"
+          mkdir -p "${root}/build/test/cpp" "${root}/docs/super-sirius" "${root}/scripts"
+          # Some tests inspect their own source files.
+          cp -r test "${root}/test"
+          cp -r build/test/tpch_havoc/. "${root}/test/tpch_havoc/"
+          cp -r "${PREFIX}/share/sirius/third_party" "${root}/third_party"
+          cp --parents duckdb/LICENSE "${root}/third_party/"
+          find duckdb/third_party -name LICENSE -exec cp --parents -t "${root}/third_party" {} +
+          cp docs/super-sirius/configuration.md "${root}/docs/super-sirius/"
+          cp scripts/run_unit_tests.py "${root}/scripts/"
+          for binary in sirius_unittest sirius_cuda_fault_test sirius_extension_host sirius_nvtx_startup sirius_nvrtc_device_runtime_test; do
+            install -m 755 "build/test/cpp/${binary}" "${root}/build/test/cpp/"
+            patchelf --set-rpath '$ORIGIN/../../../../../lib' "${root}/build/test/cpp/${binary}"
+          done
+        - |
+          cat > "${PREFIX}/bin/sirius-run-tests" <<'EOF'
+          #!/bin/sh
+          root="$(cd "$(dirname "$0")/../share/sirius-test" && pwd)"
+          export SIRIUS_TEST_ROOT="${root}"
+          export SIRIUS_TPCH_HAVOC_DIR="${root}/test/tpch_havoc"
+          exec python3 "${root}/scripts/run_unit_tests.py" --build-dir "${root}/build" "$@"
+          EOF
+          chmod +x "${PREFIX}/bin/sirius-run-tests"
     requirements:
       build:
         - ${{ compiler('c') }}
@@ -75,6 +105,7 @@ outputs:
         - libclang 22.*
         - meson
         - ninja
+        - patchelf
         - pkg-config
         - rust
         - unzip
@@ -90,6 +121,8 @@ outputs:
         - libcuvs ${{ rapids_version }}.*
         - libraft-headers ${{ rapids_version }}.*
         - librmm ${{ rapids_version }}.*
+        - catch2 ==${{ catch2_version }}
+        - libcurl
         - spdlog 1.*
         - yaml-cpp
         - libabseil
@@ -101,12 +134,32 @@ outputs:
         - asio
         - tomlplusplus
         - ucx =1.21.1
+
+  - package:
+      name: libsirius
+    inherit: sirius-build
+    build:
+      number: 0
+      string: cuda${{ cuda_version }}_h${{ hash }}_${{ build_number }}
+      files:
+        include:
+          - "**"
+        exclude:
+          - bin/sirius-run-tests
+          - share/sirius-test/**
+      skip:
+        - not linux
+    requirements:
       run:
         - libcudf ${{ rapids_version }}.*
         - libcuvs ${{ rapids_version }}.*
         - librmm ${{ rapids_version }}.*
       run_constraints:
         - __cuda >=${{ cuda_version }}
+      ignore_run_exports:
+        from_package:
+          - catch2
+          - libcurl
       run_exports:
         - ${{ pin_subpackage('libsirius', upper_bound='x.x') }}
     tests:
@@ -119,6 +172,8 @@ outputs:
           - set -euo pipefail
           - test -f "${PREFIX}/include/sirius-c/version.h"
           - test -f "${PREFIX}/lib/libsirius.so"
+          - test ! -e "${PREFIX}/share/sirius-test"
+          - test ! -e "${PREFIX}/bin/sirius-run-tests"
           - grep -q 'sirius_DUCKDB_REVISION "[0-9a-f]\{40\}"' "${PREFIX}/lib/cmake/sirius/sirius-config.cmake"
           - test "$(patchelf --print-rpath "${PREFIX}/lib/libsirius.so")" = '$ORIGIN'
           - if ldd "${PREFIX}/lib/libsirius.so" | grep 'not found'; then exit 1; fi
@@ -134,6 +189,53 @@ outputs:
             - cmake
             - ninja
             - patchelf
+
+  - package:
+      name: sirius-test
+    inherit: sirius-build
+    build:
+      number: 0
+      string: cuda${{ cuda_version }}_h${{ hash }}_${{ build_number }}
+      files:
+        - bin/sirius-run-tests
+        - share/sirius-test/**
+      skip:
+        - not linux
+    requirements:
+      run:
+        - python >=3.10
+        - catch2 ==${{ catch2_version }}
+        - libcudf ${{ rapids_version }}.*
+        - libcuvs ${{ rapids_version }}.*
+        - librmm ${{ rapids_version }}.*
+      run_constraints:
+        - __cuda >=${{ cuda_version }}
+    about:
+      summary: Sirius test binaries and fixtures
+    tests:
+      - script:
+          - set -euo pipefail
+          - root="${PREFIX}/share/sirius-test"
+          - sirius-run-tests --help
+          - test -f "${root}/test/cpp/integration/integration-shard.yaml"
+          - test -s "${root}/test/cpp/integration/data/duckdb/integration.duckdb"
+          - test -s "${root}/test/cpp/integration/data/duckdb/tpcds.duckdb"
+          - test -s "${root}/test/tpch_havoc/q01.yaml"
+          - test -s "${root}/third_party/duckdb/LICENSE"
+          - test -s "${root}/third_party/duckdb/third_party/re2/LICENSE"
+          - "${root}/build/test/cpp/sirius_nvrtc_device_runtime_test"
+          - test -f "${root}/scripts/run_unit_tests.py"
+          - test -f "${root}/docs/super-sirius/configuration.md"
+          - |
+            for binary in sirius_unittest sirius_cuda_fault_test sirius_extension_host sirius_nvtx_startup sirius_nvrtc_device_runtime_test; do
+              exe="${root}/build/test/cpp/${binary}"
+              test -x "${exe}"
+              deps="$(ldd "${exe}")"
+              # CPU build hosts may lack the driver and NVML.
+              awk '/=> not found/ && $1 != "libcuda.so.1" && $1 != "libnvidia-ml.so.1" {
+                print; exit 1
+              }' <<< "${deps}"
+            done
 
   - package:
       name: libsirius-static

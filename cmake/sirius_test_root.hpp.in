@@ -1,0 +1,13 @@
+#pragma once
+
+#include <cstdlib>
+
+// The directory the tests resolve their fixtures against: $SIRIUS_TEST_ROOT when set, otherwise
+// the source tree. It is resolved at run time so an installed copy of the tests can be relocated.
+__attribute__((noinline)) inline char const* sirius_project_root()
+{
+  auto const* root = std::getenv("SIRIUS_TEST_ROOT");
+  return root != nullptr && *root != '\0' ? root : "@SIRIUS_TEST_ROOT@";
+}
+
+#define SIRIUS_PROJECT_ROOT (sirius_project_root())
