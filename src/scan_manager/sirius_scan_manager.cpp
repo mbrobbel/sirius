@@ -43,6 +43,7 @@
 #include "scan_manager/late_mat_resolver.hpp"
 #include "scan_manager/preparation_ledger.hpp"
 #include "scan_manager/round_robin_strategy.hpp"
+#include "sirius/exception.hpp"
 #include "sirius_config.hpp"
 #include "sirius_context.hpp"
 
@@ -1666,10 +1667,10 @@ void sirius_scan_manager::prepare_for_query(
     }
     if (interrupted && interrupted()) {
       if (completion) {
-        completion->report_error(std::make_exception_ptr(duckdb::InterruptException()));
+        completion->report_error(std::make_exception_ptr(query_interrupted()));
         if (auto error = completion->terminal_error()) { std::rethrow_exception(error); }
       }
-      throw duckdb::InterruptException();
+      throw query_interrupted();
     }
     if (checkpoint_key_count(query_id) != 0) {
       throw std::logic_error("provider preflight requires an attempt without checkpoint keys");
@@ -2323,7 +2324,7 @@ void sirius_scan_manager::await_query_completion(sirius::query_id_t id,
     bool cancelled = false;
     try {
       cancelled = interrupted && interrupted();
-      if (cancelled) throw duckdb::InterruptException();
+      if (cancelled) throw query_interrupted();
     } catch (...) {
       if (!state || !state->completion) throw;
       // Record the cause before waking cleanup, which can itself fail.

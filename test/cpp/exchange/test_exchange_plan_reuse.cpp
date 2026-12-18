@@ -25,6 +25,7 @@
 #include "op/sirius_physical_streaming_source.hpp"
 #include "planner/distributed_plan.hpp"
 #include "planner/sirius_physical_plan_generator.hpp"
+#include "sirius/exception.hpp"
 #include "sirius_context.hpp"
 #include "sirius_engine.hpp"
 
@@ -271,14 +272,14 @@ TEST_CASE("an interrupted scan-less distributed window aborts its query on the o
   REQUIRE(status == std::future_status::ready);
   auto [error, failed] = worker0.get();
   REQUIRE(error);
-  CHECK_THROWS_AS(std::rethrow_exception(error), duckdb::InterruptException);
+  CHECK_THROWS_AS(std::rethrow_exception(error), sirius::query_interrupted);
   CHECK(failed);
 
   // The abort from worker 0's interrupt wakes the already-waiting peer rather than timing out.
   REQUIRE(peer_gather.wait(5s));
   REQUIRE(peer_gather.error());
   CHECK_THROWS_WITH(std::rethrow_exception(peer_gather.error()),
-                    Catch::Matchers::ContainsSubstring("Interrupted"));
+                    Catch::Matchers::ContainsSubstring("Query interrupted"));
 }
 
 namespace {

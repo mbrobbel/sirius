@@ -42,6 +42,7 @@
 #include "scan_manager/preparation_test_support.hpp"
 #include "scan_manager/sirius_scan_manager.hpp"
 #include "scan_manager/split_connector.hpp"
+#include "sirius/exception.hpp"
 #include "sirius_context.hpp"
 #include "sirius_engine.hpp"
 #include "utils/gpu_execution_fixture.hpp"
@@ -713,7 +714,7 @@ TEST_CASE("owner cancellation and health checks run between provider operations"
         if (health_failure) throw std::runtime_error("runtime unavailable");
         return true;
       });
-    } catch (duckdb::InterruptException const&) {
+    } catch (sirius::query_interrupted const&) {
       error = "interrupted";
     } catch (std::runtime_error const& ex) {
       error = ex.what();
@@ -1492,7 +1493,10 @@ TEST_CASE("failed or interrupted provider preflight never starts scan preparatio
   } else if (mode == 2 || mode == 4) {
     REQUIRE_THROWS_WITH(prepare(), "original query failure");
   } else {
-    REQUIRE_THROWS_AS(prepare(), duckdb::InterruptException);
+    REQUIRE_THROWS_AS(prepare(), sirius::query_interrupted);
+    REQUIRE(completion->terminal_error());
+    CHECK_THROWS_AS(std::rethrow_exception(completion->terminal_error()),
+                    sirius::query_interrupted);
   }
   REQUIRE(ac == (mode >= 2 ? 0 : 1));
   REQUIRE(bc == (mode >= 2 ? 0 : 1));
@@ -1500,6 +1504,36 @@ TEST_CASE("failed or interrupted provider preflight never starts scan preparatio
   REQUIRE(manager.checkpoint_key_count(id) == 0);
   REQUIRE_FALSE(sirius::scan_manager::scan_manager_query_test::contains(manager, id));
   manager.reset(id);
+}
+
+TEST_CASE("preflight reports cancellation even without a scan",
+          "[scan_manager][query_state][provider_preflight]")
+{
+  manager_fixture f;
+  scan_query empty{sirius::make_query_id(604), {}};
+  auto completion = std::make_shared<sirius::pipeline::completion_handler>();
+  REQUIRE_THROWS_AS(
+    f.manager.prepare_for_query(*empty.query, true, {}, completion, [] { return true; }),
+    sirius::query_interrupted);
+  REQUIRE(completion->terminal_error());
+  CHECK_THROWS_AS(std::rethrow_exception(completion->terminal_error()), sirius::query_interrupted);
+  CHECK_FALSE(sm::scan_manager_query_test::contains(f.manager, empty.query->query_id()));
+}
+
+TEST_CASE("preflight distinguishes engine cancellation from a provider interrupt",
+          "[scan_manager][query_state][provider_preflight]")
+{
+  manager_fixture f;
+  auto const id     = sirius::make_query_id(602);
+  auto source       = std::make_shared<preflight_source>();
+  source->preflight = [] { throw duckdb::InterruptException(); };
+  scan_query query{id, {source}};
+  REQUIRE_THROWS_AS(
+    f.manager.prepare_for_query(*query.query, true, {}, nullptr, [] { return true; }),
+    sirius::query_interrupted);
+  REQUIRE_THROWS_AS(f.manager.prepare_for_query(*query.query, true, {}),
+                    duckdb::InterruptException);
+  CHECK_FALSE(sm::scan_manager_query_test::contains(f.manager, id));
 }
 
 TEST_CASE("provider preflight requires only its own attempt to be free of checkpoint keys",

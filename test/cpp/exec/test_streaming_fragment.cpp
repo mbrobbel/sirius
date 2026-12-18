@@ -631,7 +631,7 @@ TEST_CASE_METHOD(fragment_fixture,
   REQUIRE(status == std::future_status::ready);
   auto outcome = run.get();
   REQUIRE(outcome.error);
-  CHECK_THROWS_AS(std::rethrow_exception(outcome.error), duckdb::InterruptException);
+  CHECK_THROWS_AS(std::rethrow_exception(outcome.error), sirius::query_interrupted);
   CHECK(outcome.failed);
   REQUIRE(query_id.has_value());
   CHECK_FALSE(runtime->window_completion(*query_id));
@@ -757,7 +757,7 @@ TEST_CASE_METHOD(
     REQUIRE(status == std::future_status::ready);
     auto outcome = run.get();
     REQUIRE(outcome.error);
-    CHECK_THROWS_AS(std::rethrow_exception(outcome.error), duckdb::InterruptException);
+    CHECK_THROWS_AS(std::rethrow_exception(outcome.error), sirius::query_interrupted);
     CHECK(outcome.failed);
     REQUIRE(query_id.has_value());
     CHECK_FALSE(runtime->window_completion(*query_id));

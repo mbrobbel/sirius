@@ -21,6 +21,7 @@
 #include "log/sink.hpp"
 #include "op/sirius_physical_streaming_sink.hpp"
 #include "op/sirius_physical_streaming_source.hpp"
+#include "sirius/exception.hpp"
 #include "sirius/ffi.hpp"
 #include "sirius_context.hpp"
 #include "sirius_engine.hpp"
@@ -3135,7 +3136,7 @@ TEST_CASE("Native execution observes cancellation after open and supports an emp
       sirius::sirius_engine engine(active, {options});
       engine.initialize(closed_stream_plan());
       interrupted = true;
-      REQUIRE_THROWS_AS(engine.execute(), duckdb::InterruptException);
+      REQUIRE_THROWS_AS(engine.execute(), sirius::query_interrupted);
     }
     CHECK(std::move(active).finish().failure().has_value());
   }

@@ -275,7 +275,7 @@ void sirius_engine::execute()
   try {
     completion_handler_->run_startup([&] {
       if (completion_handler_->interrupted && completion_handler_->interrupted())
-        throw duckdb::InterruptException();
+        throw query_interrupted();
       query_ = runtime_.create_query(std::move(new_scheduled),
                                      query_id_,
                                      completion_handler_,
