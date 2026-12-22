@@ -20,6 +20,9 @@
 #include <expression/ast/node.hpp>
 #include <expression_evaluator/expression_evaluator.hpp>
 
+// duckdb
+#include <duckdb/common/assert.hpp>
+
 // cudf
 #include <cudf/binaryop.hpp>
 #include <cudf/column/column_factories.hpp>

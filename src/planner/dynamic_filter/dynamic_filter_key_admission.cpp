@@ -120,7 +120,7 @@ op::dynamic_filter_key_shape classify_key_side(duckdb::Expression const& key_sid
 }
 
 std::vector<op::dynamic_filter_condition_shape> classify_join_key_shapes(
-  duckdb::vector<duckdb::JoinCondition> const& conditions)
+  std::vector<duckdb::JoinCondition> const& conditions)
 {
   std::vector<op::dynamic_filter_condition_shape> shapes;
   shapes.reserve(conditions.size());
@@ -133,7 +133,7 @@ std::vector<op::dynamic_filter_condition_shape> classify_join_key_shapes(
 }
 
 std::vector<op::dynamic_filter_publish_plan::admitted_key> admit_dynamic_filter_keys(
-  duckdb::vector<sirius::join_condition> const& conditions,
+  std::vector<sirius::join_condition> const& conditions,
   std::vector<op::dynamic_filter_condition_shape> const& condition_shapes,
   std::vector<op::dynamic_filter_domain_evidence> const& condition_domain_evidence,
   std::optional<std::size_t> build_side_unique_column,

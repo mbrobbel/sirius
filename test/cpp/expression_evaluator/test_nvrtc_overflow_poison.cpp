@@ -961,7 +961,7 @@ TEST_CASE_METHOD(poison_scope_test,
                  "[expression_evaluator][nvrtc_jit][sql_errors][poison_scope]")
 {
   // One fused root with a boundary, and one VARCHAR root that takes the materialize path.
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   exprs.push_back(guard_in_consuming_kernel());
   exprs.push_back(guard_on_materialize_path());
 

@@ -144,7 +144,7 @@ std::unique_ptr<cudf::column> expression_evaluator::evaluate_result::release_col
 //===----------------------------------------------------------------------===//
 
 expression_evaluator::expression_evaluator(
-  duckdb::vector<std::unique_ptr<sirius::ast::node>> const& expressions,
+  std::vector<std::unique_ptr<sirius::ast::node>> const& expressions,
   ::cuda::mr::device_resource_ref resource_ref,
   ::cuda::stream_ref stream,
   expression_query_policy policy,

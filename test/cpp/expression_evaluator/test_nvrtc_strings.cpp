@@ -144,7 +144,7 @@ TEST_CASE(
       cudf::data_type{cudf::type_id::INT16}, narrow_vals, {}, stream, mr);
 
     auto build_exprs = [&]() {
-      duckdb::vector<std::unique_ptr<ast_node>> exprs;
+      std::vector<std::unique_ptr<ast_node>> exprs;
 
       // 1. All 8 comparison operators (col vs constant and col vs col)
       for (auto const op : {sirius::comparison_type::equal,
@@ -377,7 +377,7 @@ TEST_CASE(
       return make_func(sirius::function_id::substring, std::move(args), varchar_t);
     };
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
 
     // 1. TPC-H Q22 shape: substring(c_phone, 1, 2) IN ('13', '31', '23')
     {
@@ -488,7 +488,7 @@ TEST_CASE(
     cudf::table_view tv{{col_str->view()}};
 
     auto make_query = [&](std::string const& like_pat, std::string const& contains_needle) {
-      duckdb::vector<std::unique_ptr<ast_node>> exprs;
+      std::vector<std::unique_ptr<ast_node>> exprs;
       {
         std::vector<std::unique_ptr<ast_node>> args;
         args.push_back(make_ref_typed(0, varchar_t));
@@ -608,7 +608,7 @@ TEST_CASE(
 
     cudf::table_view tv{{col_s1->view(), col_s2->view(), col_narrow->view()}};
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
 
     // 1. LIKE(upper(s1), '%SPECIAL%REQUESTS%') AND (narrow_col + 5 > 20)
     {
@@ -784,7 +784,7 @@ TEST_CASE(
 
     cudf::table_view tv{{col_s1->view(), col_s2->view(), col_na->view(), col_nb->view()}};
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
 
     // 0. Fixed-width compilable: (na + nb) * 10
     {
@@ -953,7 +953,7 @@ TEST_CASE("nvrtc_jit - word-wise LIKE matches up to the last character byte of a
   auto const varchar_t = logical_type::make(type_id::VARCHAR);
   auto const bool_t    = logical_type::make(type_id::BOOLEAN);
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   auto const add_match = [&](sirius::function_id fid, std::string const& constant) {
     std::vector<std::unique_ptr<ast_node>> args;
     args.push_back(make_ref_typed(0, varchar_t));
@@ -1068,7 +1068,7 @@ TEST_CASE(
   auto col = make_bulk_strings(rows, valids, stream, mr);
   cudf::table_view tv{{col->view()}};
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   auto add_match = [&](sirius::function_id fid, std::string const& pattern) {
     std::vector<std::unique_ptr<ast_node>> args;
     args.push_back(make_ref_typed(0, varchar_t));

@@ -82,12 +82,6 @@ std::string_view to_string(comparison_type c)
 
 namespace {
 
-// Shared per-condition construction for both wrap_join_conditions overloads.
-// Each side's bound expression is translated to a Sirius AST node and the
-// comparison operator is mapped across; the overloads differ only in their
-// container type, which this helper is agnostic to. Takes a non-const
-// reference to mirror the by-value/drain contract of the callers (the input
-// conditions vector is consumed at the call boundary).
 join_condition wrap_one(duckdb::JoinCondition& c)
 {
   if (!c.IsComparison()) {
@@ -118,16 +112,6 @@ join_condition wrap_one(duckdb::JoinCondition& c)
 std::vector<join_condition> wrap_join_conditions(std::vector<duckdb::JoinCondition> conds)
 {
   std::vector<join_condition> out;
-  out.reserve(conds.size());
-  for (auto& c : conds) {
-    out.push_back(wrap_one(c));
-  }
-  return out;
-}
-
-duckdb::vector<join_condition> wrap_join_conditions(duckdb::vector<duckdb::JoinCondition> conds)
-{
-  duckdb::vector<join_condition> out;
   out.reserve(conds.size());
   for (auto& c : conds) {
     out.push_back(wrap_one(c));

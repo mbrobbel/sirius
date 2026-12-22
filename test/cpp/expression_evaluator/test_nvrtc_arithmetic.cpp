@@ -113,7 +113,7 @@ TEST_CASE("nvrtc_jit - binary arithmetic, abs, round, and constant_or_null match
     return make_func(fid, std::move(args), ret);
   };
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   // 0: col0 (narrowed INT16->INT32) + col1
   exprs.push_back(
     make_bin(sirius::function_id::add, make_ref_typed(0, int_t), make_ref_typed(1, int_t), int_t));
@@ -461,7 +461,7 @@ TEST_CASE("nvrtc_jit - DECIMAL(32/64/128) arithmetic, scale alignment, and compa
       return make_func(fid, std::move(args), ret);
     };
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     // 0: DECIMAL32 add: col0 (as dec32) + 0.50
     exprs.push_back(make_bin(
       sirius::function_id::add, make_ref_typed(0, dec32_t), make_dec32_const(50, 8, 2), dec32_t));
@@ -666,7 +666,7 @@ TEST_CASE("nvrtc_jit - integer arithmetic under TRY is exact up to the edges of 
       operations.push_back(function_id::negate);
       operations.push_back(function_id::abs);
     }
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     for (function_id const fid : operations) {
       std::vector<std::unique_ptr<ast_node>> args;
       args.push_back(make_ref_typed(0, type));
@@ -1641,7 +1641,7 @@ TEST_CASE("nvrtc_jit - UINT64 add carry, sub underflow, and mul overflow at the 
     args.push_back(make_ref_typed(1, u64_t));
     return make_unary(sirius::ast::unary_op::kind::op_try, make_func(fid, std::move(args), u64_t));
   };
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   exprs.push_back(make_try(sirius::function_id::add));
   exprs.push_back(make_try(sirius::function_id::sub));
   exprs.push_back(make_try(sirius::function_id::mul));
@@ -1999,7 +1999,7 @@ TEST_CASE("nvrtc_jit - decimal division computes the extra output-scale digits e
     args.push_back(std::move(r));
     return make_func(sirius::function_id::div, std::move(args), ret);
   };
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   // scale 2 / scale 2 -> scale 4: the two extra digits are computed, not zero-filled.
   exprs.push_back(make_div(make_ref_typed(0, dec18_2), make_dec64_const(300, 18, 2), dec18_4));
   // scale 2 / scale 0 -> scale 4.

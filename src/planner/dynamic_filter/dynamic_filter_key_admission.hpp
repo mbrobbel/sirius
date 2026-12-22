@@ -44,7 +44,7 @@ namespace sirius::planner {
  * @brief Captures both sides before `materialize_expression_join_keys` rewrites them
  */
 [[nodiscard]] std::vector<op::dynamic_filter_condition_shape> classify_join_key_shapes(
-  duckdb::vector<duckdb::JoinCondition> const& conditions);
+  std::vector<duckdb::JoinCondition> const& conditions);
 
 /**
  * @brief Admits statically legal dynamic-filter keys
@@ -57,7 +57,7 @@ namespace sirius::planner {
  * with @p conditions
  */
 [[nodiscard]] std::vector<op::dynamic_filter_publish_plan::admitted_key> admit_dynamic_filter_keys(
-  duckdb::vector<sirius::join_condition> const& conditions,
+  std::vector<sirius::join_condition> const& conditions,
   std::vector<op::dynamic_filter_condition_shape> const& condition_shapes,
   std::vector<op::dynamic_filter_domain_evidence> const& condition_domain_evidence,
   std::optional<std::size_t> build_side_unique_column     = std::nullopt,

@@ -430,7 +430,7 @@ class sirius_physical_hash_join : public sirius_physical_partition_consumer_oper
    * @param delim_key_count Number of correlated columns of a MARK join (DuckDB's `mark_types`),
    * which identifies a correlated quantified comparison.
    */
-  static bool are_conditions_supported(duckdb::vector<sirius::join_condition>& conditions,
+  static bool are_conditions_supported(std::vector<sirius::join_condition> const& conditions,
                                        duckdb::JoinType join_type,
                                        std::size_t delim_key_count = 0);
 

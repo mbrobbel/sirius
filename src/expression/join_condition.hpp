@@ -16,10 +16,6 @@
 
 #pragma once
 
-// duckdb
-#include <duckdb/common/vector.hpp>
-
-// standard library
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -97,19 +93,8 @@ duckdb::ExpressionType to_duckdb(comparison_type c);
 std::string_view to_string(comparison_type c);
 
 /**
- * @brief Wraps a vector of duckdb::JoinCondition into sirius::join_condition.
- *
- * The left and right expression pointers are moved out of each input condition. The
- * input vector is drained. Order and size are preserved.
+ * @brief Consumes DuckDB join conditions and translates both sides to Sirius AST nodes in order.
  */
 std::vector<join_condition> wrap_join_conditions(std::vector<duckdb::JoinCondition> conds);
-
-/**
- * @brief duckdb::vector overload of wrap_join_conditions.
- *
- * Matches the container convention used by Super Sirius operator headers, which hold
- * `duckdb::vector<sirius::join_condition>` (not `std::vector<...>`).
- */
-duckdb::vector<join_condition> wrap_join_conditions(duckdb::vector<duckdb::JoinCondition> conds);
 
 }  // namespace sirius

@@ -143,7 +143,7 @@ static void collect_reference_indices(sirius::ast::node const& expr,
 
 // Mixed plain/null-safe keys require different null policies, so route the null-safe keys
 // to the conditional predicate. A MARK join never routes: see is_correlated_mark.
-static bool wants_null_safe_routing(duckdb::vector<sirius::join_condition> const& conditions,
+static bool wants_null_safe_routing(std::vector<sirius::join_condition> const& conditions,
                                     duckdb::JoinType join_type)
 {
   if (join_type == duckdb::JoinType::MARK) { return false; }
@@ -162,7 +162,7 @@ static bool wants_null_safe_routing(duckdb::vector<sirius::join_condition> const
 // Every condition is null-safe (IS NOT DISTINCT FROM). For a MARK join this is the encodable
 // case: null_equality::EQUAL covers every key, and a null-safe comparison is never UNKNOWN, so
 // every mark is definite.
-static bool all_keys_null_safe(duckdb::vector<sirius::join_condition> const& conditions)
+static bool all_keys_null_safe(std::vector<sirius::join_condition> const& conditions)
 {
   return !conditions.empty() &&
          std::all_of(conditions.begin(), conditions.end(), [](auto const& c) {
@@ -174,7 +174,7 @@ static bool all_keys_null_safe(duckdb::vector<sirius::join_condition> const& con
 // one null_equality for every key and MARK does not route null-safe keys into the mixed-join
 // predicate, so the null-safe key would silently inherit UNEQUAL. Callers must reject this shape
 // unless it is a correlated quantified comparison (is_correlated_mark).
-static bool mark_join_mixes_null_safe_keys(duckdb::vector<sirius::join_condition> const& conditions)
+static bool mark_join_mixes_null_safe_keys(std::vector<sirius::join_condition> const& conditions)
 {
   bool const has_null_safe = std::any_of(conditions.begin(), conditions.end(), [](auto const& c) {
     return c.comparison == sirius::comparison_type::not_distinct_from;
@@ -184,7 +184,7 @@ static bool mark_join_mixes_null_safe_keys(duckdb::vector<sirius::join_condition
 
 // Whether a join's conditions form a correlated quantified comparison (see
 // sirius_physical_hash_join::is_correlated_mark).
-static bool conditions_are_correlated_mark(duckdb::vector<sirius::join_condition> const& conditions,
+static bool conditions_are_correlated_mark(std::vector<sirius::join_condition> const& conditions,
                                            duckdb::JoinType join_type,
                                            std::size_t delim_key_count)
 {
@@ -220,8 +220,7 @@ static bool is_ast_translatable_key_side(sirius::ast::node const& side)
 }
 
 // Reject routing unless every null-safe key can be represented by the cuDF AST.
-static bool null_safe_keys_are_ast_routable(
-  duckdb::vector<sirius::join_condition> const& conditions)
+static bool null_safe_keys_are_ast_routable(std::vector<sirius::join_condition> const& conditions)
 {
   for (auto const& c : conditions) {
     if (c.comparison != sirius::comparison_type::not_distinct_from) { continue; }
@@ -469,7 +468,7 @@ bool sirius_physical_hash_join::is_correlated_mark(
 }
 
 bool sirius_physical_hash_join::are_conditions_supported(
-  duckdb::vector<sirius::join_condition>& conditions,
+  std::vector<sirius::join_condition> const& conditions,
   duckdb::JoinType join_type,
   std::size_t delim_key_count)
 {

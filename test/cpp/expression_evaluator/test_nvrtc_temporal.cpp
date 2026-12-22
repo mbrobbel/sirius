@@ -195,7 +195,7 @@ TEST_CASE("nvrtc_jit - temporal extraction and date_trunc match MATERIALIZE and 
     std::vector<std::pair<std::uint32_t, logical_type>> const col_specs = {
       {0, date_t}, {1, ts_s_t}, {2, ts_ms_t}, {3, ts_us_t}, {4, ts_ns_t}, {5, date_t}};
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     for (auto const& [col_idx, ltype] : col_specs) {
       for (auto const fid : extract_fids) {
         std::vector<std::unique_ptr<ast_node>> args;
@@ -256,7 +256,7 @@ TEST_CASE("nvrtc_jit - temporal extraction and date_trunc match MATERIALIZE and 
     std::vector<std::pair<std::uint32_t, logical_type>> const col_specs = {
       {1, ts_s_t}, {2, ts_ms_t}, {3, ts_us_t}, {4, ts_ns_t}};
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     for (auto const& [col_idx, ltype] : col_specs) {
       for (auto const& unit : units) {
         std::vector<std::unique_ptr<ast_node>> args;
@@ -312,7 +312,7 @@ TEST_CASE("nvrtc_jit - temporal extraction and date_trunc match MATERIALIZE and 
       {3, ts_us_t, ts_us_t},
       {4, ts_ns_t, ts_ns_t},
       {4, ts_ns_t, ts_us_t}};
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     for (auto const& [col_idx, source, result] : col_specs) {
       for (auto const* unit : {"day", "hour", "second", "microsecond"}) {
         std::vector<std::unique_ptr<ast_node>> args;
@@ -369,7 +369,7 @@ TEST_CASE("nvrtc_jit - temporal extraction and date_trunc match MATERIALIZE and 
       return make_func(fid, std::move(args), ret);
     };
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     // 1. year(t) * 10000 + month(t) * 100 + day(t)
     auto y_scaled = make_bin_func(sirius::function_id::mul,
                                   make_extract(sirius::function_id::year),

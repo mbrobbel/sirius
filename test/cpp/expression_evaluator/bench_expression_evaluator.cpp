@@ -2409,11 +2409,7 @@ measurement run_case(bench_case const& bc,
                      ::cuda::mr::device_resource_ref mr,
                      bench_config const& config)
 {
-  auto exprs = bc.build();
-  duckdb::vector<std::unique_ptr<ast_node>> owned;
-  for (auto& e : exprs) {
-    owned.push_back(std::move(e));
-  }
+  auto const exprs    = bc.build();
   auto make_evaluator = [&] {
     auto const construct = [&](auto const& expressions) {
       return std::make_unique<sirius::expression_evaluator>(
@@ -2425,8 +2421,8 @@ measurement run_case(bench_case const& bc,
         sirius::expression_evaluator::default_min_ast_size,
         /*like_swar_fastpath=*/true);
     };
-    return bc.filter_set ? construct(sirius::filter_set_predicate{owned.front().get()})
-                         : construct(owned);
+    return bc.filter_set ? construct(sirius::filter_set_predicate{exprs.front().get()})
+                         : construct(exprs);
   };
   auto evaluate = [&](sirius::expression_evaluator& exec) -> std::unique_ptr<cudf::table> {
     return bc.kind == case_kind::project ? exec.evaluate(in.view) : exec.select(in.view, bc.gather);

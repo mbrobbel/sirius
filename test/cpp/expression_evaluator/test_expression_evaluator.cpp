@@ -118,11 +118,7 @@ exec_result run_execute(memory_space& space,
                         std::vector<std::unique_ptr<ast_node>> nodes,
                         exp_strategy_enum strategy = MAT)
 {
-  duckdb::vector<std::unique_ptr<ast_node>> ast_nodes;
-  for (auto& n : nodes) {
-    ast_nodes.push_back(std::move(n));
-  }
-  exp_executor executor(ast_nodes,
+  exp_executor executor(nodes,
                         get_resource_ref(space),
                         cudf::get_default_stream(),
                         sirius::expression_query_policy{strategy});
@@ -3999,7 +3995,7 @@ TEST_CASE("Floating comparisons order NaN above infinity and preserve NULL",
                                cmp::le,
                                cmp::distinct_from,
                                cmp::not_distinct_from};
-  duckdb::vector<std::unique_ptr<ast_node>> nodes;
+  std::vector<std::unique_ptr<ast_node>> nodes;
   for (auto comparison : comparisons)
     nodes.push_back(make_cmp(comparison, make_ref_typed(0, type), make_ref_typed(1, type)));
   exp_executor executor(nodes,

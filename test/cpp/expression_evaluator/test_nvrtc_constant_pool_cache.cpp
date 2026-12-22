@@ -240,7 +240,7 @@ std::unique_ptr<ast_node> contains(std::string literal)
 
 /** An `NVRTC_JIT` evaluator of @p expressions over the query caches @p caches. */
 sirius::expression_evaluator nvrtc_evaluator(
-  duckdb::vector<std::unique_ptr<ast_node>> const& expressions,
+  std::vector<std::unique_ptr<ast_node>> const& expressions,
   std::shared_ptr<sirius::expression_query_caches const> caches)
 {
   return sirius::expression_evaluator(
@@ -521,7 +521,7 @@ TEST_CASE(
   auto const column = make_strings(rows);
   cudf::table_view const input{{column->view()}};
 
-  duckdb::vector<std::unique_ptr<ast_node>> expressions;
+  std::vector<std::unique_ptr<ast_node>> expressions;
   expressions.push_back(equals(""));
   expressions.push_back(equals(long_literal));
   expressions.push_back(equals(with_nul));
@@ -563,7 +563,7 @@ TEST_CASE("NVRTC_JIT - different string literals share one kernel",
   cudf::table_view const input{{column->view()}};
   auto const caches = std::make_shared<sirius::expression_query_caches>();
   auto const run    = [&](std::string literal) {
-    duckdb::vector<std::unique_ptr<ast_node>> expressions;
+    std::vector<std::unique_ptr<ast_node>> expressions;
     expressions.push_back(equals(std::move(literal)));
     auto evaluator = nvrtc_evaluator(expressions, caches);
     return copy_bool_column_to_host(evaluator.evaluate(input)->view().column(0));

@@ -74,7 +74,7 @@ TEST_CASE("nvrtc_jit - comparisons, IS [NOT] DISTINCT FROM, BETWEEN, NOT, and IS
 
   auto const int_t = logical_type::make(type_id::INTEGER);
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   exprs.push_back(
     make_cmp(sirius::comparison_type::equal, make_ref_typed(0, int_t), make_ref_typed(1, int_t)));
   exprs.push_back(make_cmp(
@@ -138,7 +138,7 @@ TEST_CASE("nvrtc_jit - comparisons, IS [NOT] DISTINCT FROM, BETWEEN, NOT, and IS
     auto col_nb = make_carrier_column(*space, cudf::data_type{cudf::type_id::INT16}, narrow_b);
     cudf::table_view narrow_tv{{col_na->view(), col_nb->view()}};
 
-    duckdb::vector<std::unique_ptr<ast_node>> narrow_exprs;
+    std::vector<std::unique_ptr<ast_node>> narrow_exprs;
     // 1. narrow ref vs constant
     narrow_exprs.push_back(
       make_cmp(sirius::comparison_type::gt, make_ref_typed(0, bigint_t), make_bigint_const(10)));
@@ -208,7 +208,7 @@ TEST_CASE("nvrtc_jit - conjunction, case_expr, coalesce, and in_list match MATER
   auto const int_t  = logical_type::make(type_id::INTEGER);
   auto const bool_t = logical_type::make(type_id::BOOLEAN);
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
 
   // 0: Kleene AND: (col0 == 10) AND (col1 == 10)
   {
@@ -847,7 +847,7 @@ TEST_CASE("nvrtc_jit - lazy branching and poison-safe control flow for CASE, COA
 
       cudf::table_view multi_tv{{col_d->view(), col_ts->view(), col_dec->view(), col_dbl->view()}};
 
-      duckdb::vector<std::unique_ptr<ast_node>> in_exprs;
+      std::vector<std::unique_ptr<ast_node>> in_exprs;
       {
         std::vector<std::unique_ptr<ast_node>> v;
         v.push_back(make_date_const(18000));

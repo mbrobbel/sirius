@@ -27,8 +27,6 @@
 // are `inline`/templates so the header can be included into multiple translation
 // units that are linked into the same sirius_unittest binary.
 
-#include <duckdb/common/unique_ptr.hpp>
-
 // sirius — AST node construction surface
 #include <expression/ast/between.hpp>
 #include <expression/ast/case_expr.hpp>

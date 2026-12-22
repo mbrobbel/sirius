@@ -96,7 +96,7 @@ TEST_CASE("nvrtc_jit - a projection that exceeds the kernel ABI budget materiali
     cudf::data_type{cudf::type_id::INT32}, std::vector<std::int32_t>{0, 2047}, {}, stream, mr);
   // The sink arguments alone fit. The input and constants push the signature over the limit.
   constexpr std::int32_t outputs = 2046;
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   for (std::int32_t i = 0; i < outputs; ++i) {
     exprs.push_back(
       make_cmp(sirius::comparison_type::gt, make_ref_typed(0, type), make_int_const(i)));
@@ -142,7 +142,7 @@ TEST_CASE("nvrtc_jit - Carrier Restoration inline in registers without temporary
   auto const dec64_type  = logical_type::make_decimal(15, 2);
   auto const date_type   = logical_type::make(type_id::DATE);
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   exprs.push_back(make_ref_typed(0, bigint_type));
   exprs.push_back(make_ref_typed(1, dec64_type));
   exprs.push_back(make_ref_typed(2, date_type));
@@ -307,7 +307,7 @@ TEST_CASE("nvrtc_jit - ProjectSink evaluates references and constants across all
 
   // Build a multi-expression projection covering all 19 references, all 19 non-null constants,
   // and typed NULL constants.
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   for (std::uint32_t i = 0; i < cols.size(); ++i) {
     exprs.push_back(make_ref(i));
   }
@@ -388,7 +388,7 @@ TEST_CASE("nvrtc_jit - sliced input column_views with non-zero offset and 0-row 
   auto col = make_bulk_column<std::int64_t>(
     cudf::data_type{cudf::type_id::INT64}, values, valids, stream, mr);
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   exprs.push_back(make_ref_typed(0, logical_type::make(type_id::BIGINT)));
   exprs.push_back(make_int_const(77));
   exprs.push_back(make_null_const(logical_type::make(type_id::BIGINT)));
@@ -456,7 +456,7 @@ TEST_CASE("nvrtc_jit - changing scalar constant values reuses cached compiled ke
   auto in = make_int32_input(*space);
 
   auto eval_with_constants = [&](std::int32_t c1, std::int64_t c2, bool c2_null) {
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     exprs.push_back(make_ref_typed(0, logical_type::make(type_id::INTEGER)));
     exprs.push_back(make_int_const(c1));
     if (c2_null) {
@@ -896,7 +896,7 @@ TEST_CASE(
     // row(upper(s)) is STRUCT, so neither it nor its boundary-only child compiles.
     std::vector<std::unique_ptr<ast_node>> row_args;
     row_args.push_back(upper_s());
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     exprs.push_back(make_func(sirius::function_id::row, std::move(row_args), struct_t));
 
     exp_executor jit_exec(exprs, mr, stream, make_policy(exp_strategy_enum::NVRTC_JIT));
@@ -912,7 +912,7 @@ TEST_CASE(
     // The VARCHAR CASE cannot be a fused kernel's output, but its WHEN can.
     std::vector<sirius::ast::case_expr::when_then> cases;
     cases.push_back({upper_s_eq_x(), make_ref_typed(0, varchar_t)});
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     exprs.push_back(std::make_unique<ast_node>(
       sirius::ast::case_expr{std::move(cases), make_str_const("none"), varchar_t}));
 
@@ -926,7 +926,7 @@ TEST_CASE(
 
   SECTION("a mixed VARCHAR and fixed-width projection evaluates each boundary once")
   {
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     exprs.push_back(upper_s());
     std::vector<std::unique_ptr<ast_node>> len_args;
     len_args.push_back(upper_s());
@@ -1457,7 +1457,7 @@ TEST_CASE("nvrtc_jit - ProjectSink matches MATERIALIZE at every tile and warp bo
       sirius::ast::case_expr{std::move(cases), make_null_const(bigint_t), bigint_t});
   };
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   {
     std::vector<std::unique_ptr<ast_node>> args;
     args.push_back(make_ref_typed(0, int_t));
@@ -1532,7 +1532,7 @@ TEST_CASE("nvrtc_jit - ProjectSink raises an overflow exactly when a row of the 
   auto const n_rows = GENERATE(as<cudf::size_type>{}, 1, 33, 1024, 1025, 2500);
   CAPTURE(n_rows);
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   {
     std::vector<std::unique_ptr<ast_node>> args;
     args.push_back(make_ref_typed(0, int_t));
@@ -1616,7 +1616,7 @@ TEST_CASE("nvrtc_jit - sliced DECIMAL128 and sliced nullable BOOL8 inputs match 
   auto const sliced_bool = cudf::slice(col_bool->view(), {37, 263}, stream)[0];
   cudf::table_view tv{{sliced_dec, sliced_bool}};
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   {
     std::vector<std::unique_ptr<ast_node>> args;
     args.push_back(make_ref_typed(0, dec38_2));

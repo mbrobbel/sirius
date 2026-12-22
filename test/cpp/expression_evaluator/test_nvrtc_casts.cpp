@@ -100,7 +100,7 @@ TEST_CASE(
 
     cudf::table_view tv{{col0->view(), col1->view(), col2->view(), col3->view()}};
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     // 0: carrier_restore INT16 -> DATE
     exprs.push_back(
       std::make_unique<ast_node>(sirius::ast::cast{make_ref(0),
@@ -235,7 +235,7 @@ TEST_CASE(
 
     // 4. TRY_CAST converts out-of-range rows to NULL without throwing!
     {
-      duckdb::vector<std::unique_ptr<ast_node>> try_exprs;
+      std::vector<std::unique_ptr<ast_node>> try_exprs;
       try_exprs.push_back(make_cast(make_ref_typed(0, int_t), tinyint_t, /*try_cast=*/true));
       try_exprs.push_back(make_cast(make_ref_typed(0, int_t), uint_t, /*try_cast=*/true));
       try_exprs.push_back(make_cast(make_ref_typed(0, int_t), dec4_2, /*try_cast=*/true));
@@ -305,7 +305,7 @@ TEST_CASE(
       }
 
       // TRY_CAST succeeds and turns overflowing elements into NULL
-      duckdb::vector<std::unique_ptr<ast_node>> d_try;
+      std::vector<std::unique_ptr<ast_node>> d_try;
       d_try.push_back(make_cast(make_ref_typed(0, dbl_t), flt_t, true));
       d_try.push_back(make_cast(make_ref_typed(0, dbl_t), i64_t, true));
       d_try.push_back(make_cast(make_ref_typed(0, dbl_t), u64_t, true));
@@ -348,7 +348,7 @@ TEST_CASE(
       exp_executor ex_strict(*strict_dec, mr, stream, nvrtc_policy);
       REQUIRE_THROWS_AS(ex_strict.evaluate(dec_tv), sirius::invalid_input_exception);
 
-      duckdb::vector<std::unique_ptr<ast_node>> dec_exprs;
+      std::vector<std::unique_ptr<ast_node>> dec_exprs;
       dec_exprs.push_back(make_cast(make_ref_typed(0, dec18_3), dec5_1, true));
       dec_exprs.push_back(make_cast(make_ref_typed(0, dec18_3), tinyint_t, true));
       dec_exprs.push_back(make_cast(make_ref_typed(0, dec18_3), bool_t, false));
@@ -394,7 +394,7 @@ TEST_CASE(
         cudf::data_type{cudf::type_id::TIMESTAMP_DAYS}, days, {}, stream, mr);
       cudf::table_view tv{{col_d->view()}};
 
-      duckdb::vector<std::unique_ptr<ast_node>> exprs;
+      std::vector<std::unique_ptr<ast_node>> exprs;
       exprs.push_back(make_cast(make_ref_typed(0, date_t), ts_s_t, false));
       exprs.push_back(make_cast(make_ref_typed(0, date_t), ts_ms_t, false));
       exprs.push_back(make_cast(make_ref_typed(0, date_t), ts_us_t, false));
@@ -518,7 +518,7 @@ TEST_CASE("nvrtc_jit - FLOAT/DOUBLE to integer casts round to nearest even like 
       make_bulk_column<float>(cudf::data_type{cudf::type_id::FLOAT32}, f_vals, {}, stream, mr);
     cudf::table_view tv{{col_d->view(), col_f->view()}};
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     exprs.push_back(make_cast(make_ref_typed(0, dbl_t), int_t, false));
     exprs.push_back(make_cast(make_ref_typed(1, flt_t), bigint_t, false));
 
@@ -544,7 +544,7 @@ TEST_CASE("nvrtc_jit - FLOAT/DOUBLE to integer casts round to nearest even like 
       make_bulk_column<double>(cudf::data_type{cudf::type_id::FLOAT64}, d_vals, {}, stream, mr);
     cudf::table_view tv{{col_d->view()}};
 
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     exprs.push_back(make_cast(make_ref_typed(0, dbl_t), int_t, true));
     exprs.push_back(make_cast(make_ref_typed(0, dbl_t), tinyint_t, true));
     exp_executor jit_exec(exprs, mr, stream, nvrtc_policy);
@@ -590,7 +590,7 @@ TEST_CASE(
     cudf::data_type{cudf::type_id::TIMESTAMP_NANOSECONDS}, ns_vals, {}, stream, mr);
   cudf::table_view tv{{col_us->view(), col_ns->view()}};
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   exprs.push_back(make_cast(make_ref_typed(0, ts_us_t), ts_ms_t, false));
   exprs.push_back(make_cast(make_ref_typed(0, ts_us_t), ts_s_t, false));
   exprs.push_back(make_cast(make_ref_typed(1, ts_ns_t), ts_s_t, false));
@@ -755,7 +755,7 @@ TEST_CASE("nvrtc_jit - CAST(DECIMAL AS DOUBLE or FLOAT) is the value nearest to 
       auto col = make_bulk_column<Rep>(cudf::data_type{carrier, -scale}, values, {}, stream, mr);
       cudf::table_view const tv{{col->view()}};
       auto const source = logical_type::make_decimal(precision, scale);
-      duckdb::vector<std::unique_ptr<ast_node>> exprs;
+      std::vector<std::unique_ptr<ast_node>> exprs;
       exprs.push_back(make_cast(make_ref_typed(0, source), dbl_t, false));
       exprs.push_back(make_cast(make_ref_typed(0, source), flt_t, false));
       std::array<sirius::ast::node const*, 2> const in = {exprs[0].get(), exprs[1].get()};
@@ -891,7 +891,7 @@ TEST_CASE(
     auto const source = logical_type::make(sizeof(Float) == 4 ? type_id::FLOAT : type_id::DOUBLE);
     auto col          = make_bulk_column<Float>(cudf::data_type{source_id}, values, {}, stream, mr);
     cudf::table_view const tv{{col->view()}};
-    duckdb::vector<std::unique_ptr<ast_node>> exprs;
+    std::vector<std::unique_ptr<ast_node>> exprs;
     for (auto const& target : targets) {
       exprs.push_back(make_cast(make_ref_typed(0, source),
                                 logical_type::make_decimal(target.precision, target.scale),

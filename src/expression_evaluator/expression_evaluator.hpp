@@ -261,7 +261,7 @@ class expression_evaluator {
    * null value creates evaluator-local caches.
    */
   expression_evaluator(
-    duckdb::vector<std::unique_ptr<sirius::ast::node>> const& expressions,
+    std::vector<std::unique_ptr<sirius::ast::node>> const& expressions,
     ::cuda::mr::device_resource_ref resource_ref = cudf::get_current_device_resource_ref(),
     ::cuda::stream_ref stream                    = cudf::get_default_stream(),
     expression_query_policy policy               = {},

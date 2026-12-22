@@ -83,10 +83,9 @@ std::unique_ptr<cudf::table> make_int32_table(std::vector<int32_t> const& values
 // Build the projection AST by hand: cast( reference(col0) + constant(10), BIGINT ).
 // Exercises all four node kinds required by PROOF-01 — reference, constant,
 // binary function, cast — with no DuckDB expression types anywhere in the path.
-// Returns a fresh owning vector each call: the executor borrows node.get()
-// pointers, so the vector must outlive each evaluate(), and it is consumed (moved)
-// into a single executor per run.
-duckdb::vector<std::unique_ptr<ast_node>> build_cast_add_projection()
+// The evaluator borrows each node, so the caller keeps the owning vector alive
+// through evaluate().
+std::vector<std::unique_ptr<ast_node>> build_cast_add_projection()
 {
   std::vector<std::unique_ptr<ast_node>> add_args;
   add_args.push_back(make_ref(0));         // reference: input column 0
@@ -102,7 +101,7 @@ duckdb::vector<std::unique_ptr<ast_node>> build_cast_add_projection()
     sirius::logical_type::make(sirius::type_id::BIGINT),
     /*try_cast=*/false);
 
-  duckdb::vector<std::unique_ptr<ast_node>> exprs;
+  std::vector<std::unique_ptr<ast_node>> exprs;
   exprs.push_back(std::move(cast));
   return exprs;
 }
