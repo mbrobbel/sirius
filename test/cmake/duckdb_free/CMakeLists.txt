@@ -4,6 +4,7 @@
 add_library(
   sirius_duckdb_free_objects OBJECT
   EXCLUDE_FROM_ALL
+  aggregate_op_util.cpp
   logical_type.cpp
   plan_snapshot.cpp
   ${PROJECT_SOURCE_DIR}/src/expression/aggregate_id.cpp

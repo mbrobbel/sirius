@@ -16,9 +16,7 @@
 
 #pragma once
 
-#include "duckdb/common/vector.hpp"
 #include "expression/aggregate_id.hpp"
-#include "expression/ast/node.hpp"
 #include "helper/logical_type.hpp"
 #include "op/aggregate/carried_columns.hpp"
 #include "op/aggregate/wide_integer_sum.hpp"
@@ -43,6 +41,12 @@
 #include <vector>
 
 namespace sirius {
+
+namespace ast {
+class aggregate;
+struct node;
+}  // namespace ast
+
 namespace op {
 
 /**
@@ -280,7 +284,7 @@ class grouped_aggregate_layout {
 };
 
 /**
- * @brief Result of converting DuckDB aggregate expressions to cuDF compute definitions.
+ * @brief Result of converting Sirius aggregate expressions to cuDF compute definitions.
  */
 struct CudfAggregateDefinitions {
   std::vector<int> group_idx;                            ///< Column indices for GROUP BY keys
@@ -293,12 +297,12 @@ struct CudfAggregateDefinitions {
   /// cudf_aggregates; empty entries mean single-column (use cudf_aggregate_idx directly).
   std::vector<std::vector<int>> cudf_aggregate_struct_col_indices;
 
-  /// One entry per original DuckDB aggregate expression, mapping to cudf_aggregates positions or,
+  /// One entry per input aggregate expression, mapping to cudf_aggregates positions or,
   /// for a FIRST, to its carried column.
   std::vector<aggregate_slot> aggregate_slots;
   /// Runtime partial schema: group keys, expanded aggregate carriers, then the carried block that
   /// `make_carried_block_layout` describes.
-  duckdb::vector<sirius::logical_type> local_types;
+  std::vector<sirius::logical_type> local_types;
   bool has_avg            = false;  ///< True if any aggregate is AVG
   bool has_count_distinct = false;  ///< True if any aggregate is COUNT(DISTINCT col)
 };
@@ -309,21 +313,21 @@ std::vector<bool> wide_integer_sum_mask(std::vector<aggregate_slot> const& slots
                                         std::size_t num_cudf_aggregates);
 
 /**
- * @brief Convert DuckDB aggregate expressions to cuDF compute definitions.
+ * @brief Convert Sirius aggregate expressions to cuDF compute definitions.
  *
  * This function extracts:
  * 1. GROUP BY column indices from group expressions
  * 2. Aggregation types (SUM, COUNT, MIN, MAX, etc.) from aggregate expressions
  * 3. Input column indices for each aggregate from the aggregate children
  *
- * @param groups_p DuckDB GROUP BY expressions (BoundReferenceExpression)
- * @param expressions DuckDB aggregate expressions (BoundAggregateExpression)
+ * @param groups_p GROUP BY column references in the Sirius AST
+ * @param expressions Aggregate nodes in the Sirius AST
  * @return CudfAggregateDefinitions containing the extracted information
  * @throws std::runtime_error if an unsupported aggregate function is encountered
  */
 CudfAggregateDefinitions convert_duckdb_aggregates_to_cudf(
-  const duckdb::vector<std::unique_ptr<sirius::ast::node>>& groups_p,
-  const duckdb::vector<std::unique_ptr<sirius::ast::node>>& expressions);
+  std::vector<std::unique_ptr<sirius::ast::node>> const& groups_p,
+  std::vector<std::unique_ptr<sirius::ast::node>> const& expressions);
 
 /**
  * @brief The columns a grouped aggregate carries after its partials, and the order that picks them

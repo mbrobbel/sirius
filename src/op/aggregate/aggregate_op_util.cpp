@@ -138,12 +138,12 @@ bool grouped_aggregate_layout::matches_output(std::span<aggregate_slot const> sl
 }
 
 CudfAggregateDefinitions convert_duckdb_aggregates_to_cudf(
-  const duckdb::vector<std::unique_ptr<sirius::ast::node>>& groups_p,
-  const duckdb::vector<std::unique_ptr<sirius::ast::node>>& expressions)
+  std::vector<std::unique_ptr<sirius::ast::node>> const& groups_p,
+  std::vector<std::unique_ptr<sirius::ast::node>> const& expressions)
 {
   CudfAggregateDefinitions result;
-  duckdb::vector<sirius::logical_type> carried_types;
-  duckdb::vector<sirius::logical_type> order_key_types;
+  std::vector<sirius::logical_type> carried_types;
+  std::vector<sirius::logical_type> order_key_types;
 
   // 1. Extract group_idx from groups_p
   for (const auto& group : groups_p) {
