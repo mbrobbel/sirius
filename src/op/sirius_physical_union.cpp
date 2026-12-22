@@ -76,10 +76,10 @@ void sirius_physical_union::build_pipelines(pipeline::sirius_pipeline& current,
   }
 }
 
-duckdb::vector<duckdb::const_reference<sirius_physical_operator>>
+std::vector<std::reference_wrapper<sirius_physical_operator const>>
 sirius_physical_union::get_sources() const
 {
-  duckdb::vector<duckdb::const_reference<sirius_physical_operator>> result;
+  std::vector<std::reference_wrapper<sirius_physical_operator const>> result;
   if (is_sink()) {
     result.push_back(*this);
     return result;

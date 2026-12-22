@@ -83,8 +83,7 @@ sirius_physical_plan_generator::create_plan(duckdb::LogicalMaterializedCTE& op)
   }
 
   // Register the CTE before planning its consumer: each CTE_REF of it adds its CTE_SCAN here.
-  materialized_ctes[op.table_index] =
-    duckdb::vector<duckdb::const_reference<sirius::op::sirius_physical_operator>>();
+  materialized_ctes[op.table_index] = {};
 
   // The definition, whose batches the CTE forwards to every scan's parent.
   auto left = create_plan(*op.children[0]);

@@ -677,7 +677,7 @@ class sirius_physical_operator {
 
   void print() const;
 
-  virtual duckdb::vector<duckdb::const_reference<sirius_physical_operator>> get_children() const;
+  virtual std::vector<std::reference_wrapper<sirius_physical_operator const>> get_children() const;
 
   //! Return a vector of the types that will be returned by this operator
   const duckdb::vector<sirius::logical_type>& get_types() const { return types; }
@@ -906,7 +906,7 @@ class sirius_physical_operator {
 
  public:
   // Pipeline construction
-  virtual duckdb::vector<duckdb::const_reference<sirius_physical_operator>> get_sources() const;
+  virtual std::vector<std::reference_wrapper<sirius_physical_operator const>> get_sources() const;
 
   //! Build the pipelines for the operator
   virtual void build_pipelines(pipeline::sirius_pipeline& current,

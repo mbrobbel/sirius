@@ -60,8 +60,8 @@ void sirius_physical_cte::build_pipelines(pipeline::sirius_pipeline& current,
   children[1]->build_pipelines(current, meta_pipeline);
 }
 
-duckdb::vector<duckdb::const_reference<sirius_physical_operator>> sirius_physical_cte::get_sources()
-  const
+std::vector<std::reference_wrapper<sirius_physical_operator const>>
+sirius_physical_cte::get_sources() const
 {
   return children[1]->get_sources();
 }

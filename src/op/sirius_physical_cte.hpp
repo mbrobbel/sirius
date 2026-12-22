@@ -18,6 +18,9 @@
 
 #include "op/sirius_physical_operator.hpp"
 
+#include <functional>
+#include <vector>
+
 namespace sirius {
 
 namespace pipeline {
@@ -45,7 +48,7 @@ class sirius_physical_cte : public sirius_physical_operator {
                       std::size_t estimated_cardinality);
   ~sirius_physical_cte() override;
 
-  duckdb::vector<duckdb::const_reference<sirius_physical_operator>> cte_scans;
+  std::vector<std::reference_wrapper<sirius_physical_operator const>> cte_scans;
 
   std::size_t table_index;
   std::string ctename;
@@ -67,7 +70,7 @@ class sirius_physical_cte : public sirius_physical_operator {
   void build_pipelines(pipeline::sirius_pipeline& current,
                        pipeline::sirius_meta_pipeline& meta_pipeline) override;
 
-  duckdb::vector<duckdb::const_reference<sirius_physical_operator>> get_sources() const override;
+  std::vector<std::reference_wrapper<sirius_physical_operator const>> get_sources() const override;
 };
 
 }  // namespace op

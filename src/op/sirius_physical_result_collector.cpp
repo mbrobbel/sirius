@@ -71,7 +71,7 @@ std::unique_ptr<operator_data> sirius_physical_result_collector::execute(
     dynamic_cast<const pipelineable_operator_data&>(input_data).get_position());
 }
 
-duckdb::vector<duckdb::const_reference<sirius_physical_operator>>
+std::vector<std::reference_wrapper<sirius_physical_operator const>>
 sirius_physical_result_collector::get_children() const
 {
   return {plan};

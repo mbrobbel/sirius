@@ -16,7 +16,9 @@
 
 #pragma once
 
+#include <functional>
 #include <map>
+#include <vector>
 
 // sirius
 #include <data/batch_positions.hpp>
@@ -70,7 +72,7 @@ class sirius_physical_result_collector : public sirius_physical_operator {
   bool is_sink() const override { return true; }
 
  public:
-  duckdb::vector<duckdb::const_reference<sirius_physical_operator>> get_children() const override;
+  std::vector<std::reference_wrapper<sirius_physical_operator const>> get_children() const override;
   void build_pipelines(pipeline::sirius_pipeline& current,
                        pipeline::sirius_meta_pipeline& meta_pipeline) override;
 

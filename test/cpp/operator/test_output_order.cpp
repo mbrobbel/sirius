@@ -15,6 +15,7 @@
  */
 
 #include "helper/type_conversions.hpp"
+#include "op/sirius_physical_cte.hpp"
 #include "op/sirius_physical_limit.hpp"
 #include "op/sirius_physical_merge_sort.hpp"
 #include "op/sirius_physical_operator.hpp"
@@ -32,7 +33,9 @@
 #include <catch.hpp>
 #include <duckdb.hpp>
 
+#include <functional>
 #include <type_traits>
+#include <vector>
 
 namespace {
 using sirius::OrderPreservationType;
@@ -92,6 +95,24 @@ TEST_CASE("CTE output order follows consumer rather than materialization", "[out
   REQUIRE(cte.output_order() == OrderPreservationType::FIXED_ORDER);
 }
 
+TEST_CASE("CTE traversal returns its consumer's UNION sources in arm order", "[output_order]")
+{
+  using namespace sirius::op;
+  auto consumer =
+    duckdb::make_uniq<sirius_physical_union>(duckdb::vector<sirius::logical_type>{}, 0);
+  consumer->children.push_back(duckdb::make_uniq<order_node>(OrderPreservationType::FIXED_ORDER));
+  consumer->children.push_back(duckdb::make_uniq<order_node>(OrderPreservationType::NO_ORDER));
+  auto const* first  = consumer->children[0].get();
+  auto const* second = consumer->children[1].get();
+  auto definition    = duckdb::make_uniq<order_node>(OrderPreservationType::INSERTION_ORDER);
+  sirius_physical_cte cte("cte", 0, {}, std::move(definition), std::move(consumer), 0);
+
+  auto const sources = cte.get_sources();
+  REQUIRE(sources.size() == 2);
+  CHECK(&sources[0].get() == first);
+  CHECK(&sources[1].get() == second);
+}
+
 TEST_CASE("Output order preserves external provenance and rejects ambiguous fan-in",
           "[output_order]")
 {
@@ -107,7 +128,8 @@ TEST_CASE("Output order traverses virtual child views", "[output_order]")
   class referenced_output : public order_node {
    public:
     referenced_output() : order_node(OrderPreservationType::INSERTION_ORDER) {}
-    duckdb::vector<duckdb::const_reference<sirius_physical_operator>> get_children() const override
+    std::vector<std::reference_wrapper<sirius_physical_operator const>> get_children()
+      const override
     {
       return {input};
     }

@@ -29,6 +29,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -154,7 +155,7 @@ class sirius_physical_plan_generator {
   //! The CTE_SCANs planned so far for each materialized CTE, keyed by the CTE's table index.
   duckdb::unordered_map<
     duckdb::TableIndex,
-    duckdb::vector<duckdb::const_reference<sirius::op::sirius_physical_operator>>>
+    std::vector<std::reference_wrapper<sirius::op::sirius_physical_operator const>>>
     materialized_ctes;
 
  public:

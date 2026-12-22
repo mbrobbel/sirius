@@ -18,6 +18,7 @@
 
 #include "op/sirius_physical_operator.hpp"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -60,7 +61,7 @@ class sirius_physical_union : public sirius_physical_operator {
                        pipeline::sirius_meta_pipeline& meta_pipeline) override;
 
   //! The base throws for more than one child; collect every arm's sources instead.
-  duckdb::vector<duckdb::const_reference<sirius_physical_operator>> get_sources() const override;
+  std::vector<std::reference_wrapper<sirius_physical_operator const>> get_sources() const override;
 
   std::unique_ptr<operator_data> execute(const operator_data& input_data,
                                          ::cuda::stream_ref stream) override;

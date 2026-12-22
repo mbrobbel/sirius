@@ -283,10 +283,10 @@ sirius::OrderPreservationType sirius_physical_operator::output_order() const
   return inputs.front().get().output_order();
 }
 
-duckdb::vector<duckdb::const_reference<sirius_physical_operator>>
+std::vector<std::reference_wrapper<sirius_physical_operator const>>
 sirius_physical_operator::get_children() const
 {
-  duckdb::vector<duckdb::const_reference<sirius_physical_operator>> result;
+  std::vector<std::reference_wrapper<sirius_physical_operator const>> result;
   for (auto& child : children) {
     result.push_back(*child);
   }
@@ -341,10 +341,10 @@ void sirius_physical_operator::build_pipelines(pipeline::sirius_pipeline& curren
   }
 }
 
-duckdb::vector<duckdb::const_reference<sirius_physical_operator>>
+std::vector<std::reference_wrapper<sirius_physical_operator const>>
 sirius_physical_operator::get_sources() const
 {
-  duckdb::vector<duckdb::const_reference<sirius_physical_operator>> result;
+  std::vector<std::reference_wrapper<sirius_physical_operator const>> result;
   if (is_sink()) {
     result.push_back(*this);
     return result;
