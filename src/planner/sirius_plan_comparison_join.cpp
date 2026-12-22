@@ -507,7 +507,7 @@ std::vector<std::size_t> proven_unique_scan_outputs(duckdb::ClientContext& conte
 
 /// Fetch the one row of an aggregate query once, including all its columns.
 static duckdb::unique_ptr<duckdb::DataChunk> single_row(
-  duckdb::unique_ptr<duckdb::QueryResult> const& result, duckdb::idx_t columns)
+  duckdb::unique_ptr<duckdb::QueryResult> const& result, std::size_t columns)
 {
   if (!result) { return nullptr; }
   auto chunk = result->FetchRaw();
@@ -518,10 +518,10 @@ static duckdb::unique_ptr<duckdb::DataChunk> single_row(
 /// The most files of a table read_unique_scan_outputs() reads.
 static constexpr std::size_t max_read_files = 64;
 
-std::vector<duckdb::idx_t> read_unique_scan_outputs(duckdb::ClientContext& context,
-                                                    duckdb::LogicalGet& get,
-                                                    std::vector<duckdb::idx_t> const& outputs,
-                                                    duckdb::idx_t max_rows)
+std::vector<std::size_t> read_unique_scan_outputs(duckdb::ClientContext& context,
+                                                  duckdb::LogicalGet& get,
+                                                  std::vector<std::size_t> const& outputs,
+                                                  std::uint64_t max_rows)
 {
   if (outputs.empty() || !returns_raw_parquet_columns(get)) { return {}; }
   auto const options     = duckdb::query_operator_options(context);
@@ -561,7 +561,7 @@ std::vector<duckdb::idx_t> read_unique_scan_outputs(duckdb::ClientContext& conte
 
   auto const& column_ids = get.GetColumnIds();
   auto const& proj_ids   = get.projection_ids;
-  std::vector<duckdb::idx_t> candidates;
+  std::vector<std::size_t> candidates;
   std::string checks;
   for (auto const output : outputs) {
     auto const column_idx = proj_ids.empty() ? output : proj_ids[output];
@@ -593,7 +593,7 @@ std::vector<duckdb::idx_t> read_unique_scan_outputs(duckdb::ClientContext& conte
   auto const file_list = duckdb::Value::LIST(
     duckdb::LogicalType::VARCHAR, duckdb::vector<duckdb::Value>(files.begin(), files.end()));
   auto& db         = duckdb::DatabaseInstance::GetDatabase(context);
-  auto const query = [&](std::string const& select, duckdb::idx_t columns) {
+  auto const query = [&](std::string const& select, std::size_t columns) {
     return single_row(
       query_host_parquet(
         db, "SELECT " + select + " FROM read_parquet(?, hive_partitioning = false)", file_list),
@@ -605,13 +605,13 @@ std::vector<duckdb::idx_t> read_unique_scan_outputs(duckdb::ClientContext& conte
   if (!count) { return {}; }
   auto const rows = count->GetValue(0, 0);
   if (rows.IsNull() || rows.GetValue<std::int64_t>() < 0 ||
-      static_cast<duckdb::idx_t>(rows.GetValue<std::int64_t>()) > max_rows) {
+      static_cast<std::uint64_t>(rows.GetValue<std::int64_t>()) > max_rows) {
     return {};
   }
 
   auto const result = query(checks, candidates.size());
   if (!result) { return {}; }
-  std::vector<duckdb::idx_t> unique;
+  std::vector<std::size_t> unique;
   for (std::size_t i = 0; i < candidates.size(); ++i) {
     if (result->GetValue(i, 0) == duckdb::Value::BOOLEAN(true)) { unique.push_back(candidates[i]); }
   }

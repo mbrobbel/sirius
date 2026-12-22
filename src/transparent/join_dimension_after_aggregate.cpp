@@ -36,6 +36,7 @@
 #include <log/logging.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -435,7 +436,7 @@ bool one_key_per_group(duckdb::ClientContext& context, late_join const& match)
       }
       return false;
     }
-    std::vector<duckdb::idx_t> grouped;
+    std::vector<std::size_t> grouped;
     for (std::size_t position = 0; position < scanned.size(); ++position) {
       if (is_group(scanned[position])) { grouped.push_back(position); }
     }

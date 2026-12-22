@@ -9,7 +9,9 @@ add_library(
   ${PROJECT_SOURCE_DIR}/src/expression/aggregate_id.cpp
   ${PROJECT_SOURCE_DIR}/src/expression/function_id.cpp
   ${PROJECT_SOURCE_DIR}/src/output/parquet_session.cpp
-  ${PROJECT_SOURCE_DIR}/src/helper/timestamp_semantics.cpp)
+  ${PROJECT_SOURCE_DIR}/src/helper/timestamp_semantics.cpp
+  join_key_nullability.cpp
+  proven_unique_scan_columns.cpp)
 target_compile_features(sirius_duckdb_free_objects PRIVATE cxx_std_20)
 set_target_properties(sirius_duckdb_free_objects PROPERTIES CXX_SCAN_FOR_MODULES
                                                             OFF UNITY_BUILD OFF)

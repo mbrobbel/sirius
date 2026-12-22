@@ -16,9 +16,8 @@
 
 #pragma once
 
-#include <duckdb/common/typedefs.hpp>
-
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace duckdb {
@@ -43,9 +42,9 @@ std::vector<std::size_t> proven_unique_scan_outputs(duckdb::ClientContext& conte
 /// On a distributed worker, a pin of any subset of the files can serve a shard, so every such
 /// pin holding the column declines it and no pin's proof counts. Empty when no column qualifies
 /// or the read fails.
-std::vector<duckdb::idx_t> read_unique_scan_outputs(duckdb::ClientContext& context,
-                                                    duckdb::LogicalGet& get,
-                                                    std::vector<duckdb::idx_t> const& outputs,
-                                                    duckdb::idx_t max_rows);
+std::vector<std::size_t> read_unique_scan_outputs(duckdb::ClientContext& context,
+                                                  duckdb::LogicalGet& get,
+                                                  std::vector<std::size_t> const& outputs,
+                                                  std::uint64_t max_rows);
 
 }  // namespace sirius::planner

@@ -34,7 +34,7 @@ inline constexpr duckdb::idx_t max_late_join_rows = 1'000'000;
 /// The most rows of a lookup table the planner reads to prove a grouped lookup column distinct,
 /// even when every pin holding the column also proves it. Reading 100,000 rows took about 4 ms, and
 /// opening the reader about 20 ms once per process.
-inline constexpr duckdb::idx_t max_read_lookup_rows = 100'000;
+inline constexpr std::uint64_t max_read_lookup_rows = 100'000;
 
 /// Joins a small lookup table after the aggregation when its columns are only GROUP BY keys.
 ///
